@@ -6,7 +6,7 @@ import sys,os,time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 sys.stdout.reconfigure(encoding='utf8')
-from dotenv import load_dotenv; load_dotenv('.env')
+from dotenv import load_dotenv; load_dotenv('.env', override=True)
 from app import understand as u
 from app.agent import pick_date,IST
 NOW=datetime(2026,12,23,10,0,tzinfo=IST); Q='ask_when'; C='please confirm reattempt 2026-12-24 evening, yes or no?'; W='ask_want_it'
@@ -38,6 +38,7 @@ def run(model):
             u._resting.pop(model,None); s=time.time()
             m=u.ask_ai(t[0],f"today is Wednesday 23 December; our last question: {t[1]}",models=(model,))
             if m: break
+            if "refused" in u.ai_state["last"]: sys.exit("Groq refused the key")
             time.sleep(min(20,max(1,u._resting.get(model,0)-time.monotonic()))+.5)
         sec.append(time.time()-s)
         if m and ok(m,t): good+=1

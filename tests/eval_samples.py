@@ -10,6 +10,8 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 from app.agent import IST, REMIND_AFTER, Agent
 from app.db import Store, connect, events
 from app.understand import find_lang
@@ -64,6 +66,8 @@ def play(sample: dict, store: Store) -> tuple[list[str], list[tuple], float, lis
 def main() -> int:
     if "--rules" in sys.argv:
         os.environ.pop("GROQ_API_KEY", None)
+    else:
+        load_dotenv(".env", override=True)
     sys.stdout.reconfigure(encoding="utf-8")
     samples = [json.loads(line) for line in SAMPLES.open(encoding="utf-8")]
     store, right, total, cost, rescued, readers = Store(connect("sqlite://")), Counter(), Counter(), 0.0, 0, Counter()

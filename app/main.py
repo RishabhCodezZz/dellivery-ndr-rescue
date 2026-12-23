@@ -11,7 +11,7 @@ from typing import Literal
 
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)  # the project's .env wins over an old key saved in Windows. On Render there is no .env
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402

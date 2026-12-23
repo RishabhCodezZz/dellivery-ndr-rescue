@@ -186,6 +186,15 @@ def test_refused_then_no_then_yes_is_a_return():
     assert c.tms.writes[0][0] == "rto" and c.status == "returned"
 
 
+@pytest.mark.parametrize("answer", ["हाँ वापस ले जाओ", "yes, return it", "I said return it", "nahi chahiye, wapas le jao"])
+def test_insisting_on_a_return_counts_as_yes(answer):
+    c = Chat("CUSTOMER_REFUSED")
+    c.say("I never ordered this")
+    assert not c.tms.writes
+    c.say(answer)
+    assert c.tms.writes[0][0] == "rto"
+
+
 def test_refused_but_still_wants_it():
     c = Chat("CUSTOMER_REFUSED")
     c.say("Yes", "tomorrow morning", "yes")

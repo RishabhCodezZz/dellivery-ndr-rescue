@@ -65,6 +65,7 @@ def test_dont_cancel_is_not_a_return():
     ("H.No 22\nShivaji Colony\nnear post office\n226010", "H.No 22, Shivaji Colony", "post office", "226010"),
     ("मकान नंबर 12, गांधी नगर, मंदिर के पास, पिनकोड २२६०१०", "मकान नंबर 12, गांधी नगर", "मंदिर", "226010"),
     ("வீடு எண் 7, காமராஜ் நகர், பள்ளி அருகில், 641012", "வீடு எண் 7, காமராஜ் நகர்", "பள்ளி", "641012"),
+    ("புது முகவரி 14 காமராஜ் நகர், பள்ளி அருகில், 641012", "14 காமராஜ் நகர்", "பள்ளி", "641012"),
     ("Pincode 400012 galat hai, sahi 400021 hai", None, None, "400021"),
 ])
 def test_addresses(text, line1, landmark, pincode):
@@ -119,7 +120,7 @@ def test_ai_reply_is_read_and_priced(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "k")
     m = u.ask_ai("x", "", Http)
     assert (m.day, m.slot, m.lang, m.source) == ("date:25", "evening", "hinglish", "ai")
-    assert m.cost_usd == pytest.approx(0.000206)
+    assert m.cost_usd == pytest.approx(0.0012)
 
 
 def test_stop_wins_over_the_ai_and_off_topic_has_no_day(monkeypatch):
@@ -171,3 +172,8 @@ def test_a_refused_key_is_visible(monkeypatch):
 
     monkeypatch.setenv("GROQ_API_KEY", "expired")
     assert u.ask_ai("x", "", Http) is None and "refused" in u.ai_state["last"]
+
+
+@pytest.mark.parametrize("text", ["post office ke saamne", "near post office", "post office"])
+def test_landmark_answers(text):
+    assert u.understand(text, expecting="landmark")[0].address == {"landmark": "post office"}

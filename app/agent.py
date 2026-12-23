@@ -234,6 +234,8 @@ class Agent:
                 return self._ask(conv, "new_day_or_return", first)
             if "rto" in s["done"]:
                 return [self._say(conv, "all_set")]
+            if [p["action"] for p in s["pending"]] == ["rto"] and "no" not in wants:
+                return self._yes(conv, first)  # "yes, take it back", or simply insisting
             return self._confirm(conv, [{"action": "rto", "body": {"reason": "Customer does not want the order"}}], first)
         if fixing:
             return self._collect(conv, m, wants, first)

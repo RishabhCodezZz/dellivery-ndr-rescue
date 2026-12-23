@@ -156,7 +156,7 @@ _LANDMARKS = [
 ]
 _LEAD_IN = re.compile(
     r"^(?:sorry|actually|yes|no|haan|hi|hello|please|pls|it is|it's|its|this is|i am at|i live (?:at|in)|deliver (?:it )?(?:to|at)|send (?:it )?to|change (?:it )?to"
-    r"|(?:my|the|full|correct|new|right|complete|current|sahi|naya|pura|poora|mera|update(?:d)?|delivery|सही|नया|पूरा|मेरा|சரியான|புதிய|முழு|என்|என்)\s+(?=.*(?:address|pata|पता|முகவரி))"
+    r"|(?:my|the|full|correct|new|right|complete|current|sahi|naya|pura|poora|mera|update(?:d)?|delivery|सही|नया|पूरा|मेरा|சரியான|புதிய|புது|முழு|என்)\s+(?=.*(?:address|pata|पता|முகவரி))"
     r"|(?:address|addr|pata|पता|முகவரி)(?!\s+(?:galat|wrong|गलत|தவறு))\s*(?:is|hai|yeh hai|ye hai|है|यह है|:|-)*"
     r"|yeh hai|ye hai|यह है|माफ़ कीजिए|மன்னிக்கவும்)[\s,:;-]*", re.I)
 _TAIL = re.compile(r"[\s,;:।.-]*(?:\b(?:hai|please|pls|and|aur|at)\b|है|और|பின்)?[\s,;:।.-]*$", re.I)
@@ -353,16 +353,17 @@ human: wants a person or a phone call. wrong_number: says we have the wrong pers
 yes / no: a plain answer to our last question. If they change something instead ("yes but morning", "make it later"), add that intent; do not say only yes
 unclear: none of these
 
-day: the delivery day they want in the end. kal/कल/நாளை = tomorrow, parso/परसों/நாளை மறுநாள் = day_after_tomorrow. "kal nahi, parso" = day_after_tomorrow. A day they were away is not a delivery day. For "25 Dec" use day_of_month and fill the number, else 0. "none" if not said.
+day: the delivery day they want in the end. kal/कल/நாளை = tomorrow, parso/परसों/நாளை மறுநாள் = day_after_tomorrow. "kal nahi, parso" = day_after_tomorrow. A day they were away is not a delivery day. If they shift the day in our last question ("ek din baad" = one day later), give the shifted day. For "25 Dec" use day_of_month and fill the number, else 0. "none" if not said.
 slot: morning = before 12, afternoon/lunch = 12 to 4, evening/saayangalam = after 4. If only free after an hour, use the slot after it ("7 baje ke baad" = evening). "any" only if truly any time. "none" if not said.
 language: en, hi (Hindi script), hinglish (Hindi in English letters), ta (Tamil in any letters)."""
 
 # In order of use: model, how much it may "think", dollars per million tokens in and out.
-# On 24 hard messages all three did about equally well (19 to 20 right; the word rules got 4).
+# On 16 hard messages kept aside (tests/eval_hard.py) they got 16, 15 and 14 right. The word rules got 2.
+# Qwen is a "preview" model that Groq may withdraw at short notice; the next one would then take over by itself.
 _MODELS = {
-    "openai/gpt-oss-20b": ("low", 0.17, 0.36),
-    "openai/gpt-oss-120b": ("low", 0.33, 0.71),
     "qwen/qwen3.8-27b": ("none", 0.80, 4.00),
+    "openai/gpt-oss-120b": ("low", 0.33, 0.71),
+    "openai/gpt-oss-20b": ("low", 0.17, 0.36),
 }
 _resting: dict[str, float] = {}  # model -> when we may ask it again
 ai_state = {"last": "not used yet"}  # shown on /health, because the backup rules would otherwise hide a broken key
@@ -452,7 +453,8 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     bare = clean(text)
     if (not address and expecting in ("line1", "landmark") and len(bare) <= 80 and "?" not in bare
             and rules.intents <= {"unclear", "address", "off_topic"} and len(bare.split()) <= 8):
-        address, masked = {expecting: bare.strip(" .")}, "[ADDRESS]"  # "SBI ATM", answering "which landmark?"
+        near = next((m[1] for p in _LANDMARKS if (m := p.search(bare))), None) if expecting == "landmark" else None
+        address, masked = {expecting: (near or bare).strip(" .")}, "[ADDRESS]"  # "SBI ATM", answering "which landmark?"
         rules = by_rules(masked)
     # A stop request found by the rules always counts, whatever the AI would say.
     simple = "opt_out" in rules.intents or _ONLY_YES.match(bare) or _ONLY_NO.match(bare) or _plain(rules, masked)
