@@ -13,8 +13,8 @@ FRI, SAT = WED + timedelta(days=2), WED + timedelta(days=3)
 
 
 @pytest.fixture(autouse=True)
-def no_grok(monkeypatch):
-    monkeypatch.delenv("XAI_API_KEY", raising=False)
+def no_ai(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
 
 
 class Chat:

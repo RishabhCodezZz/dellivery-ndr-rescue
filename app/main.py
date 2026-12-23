@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.security import HTTPBasic, HTTPBasicCredentials  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
+from . import understand  # noqa: E402
 from .agent import Agent  # noqa: E402
 from .db import Store, connect, events, messages  # noqa: E402
 from .tms import Tms, TmsRejected, TmsUnavailable  # noqa: E402
@@ -84,7 +85,7 @@ async def safe_headers(request, call_next):
 
 @app.get("/health")
 def health():
-    return {"ok": True}
+    return {"ok": True, "ai": understand.ai_state["last"] if os.getenv("GROQ_API_KEY") else "no key: word rules only"}
 
 
 @app.post("/webhooks/tms/{path}")

@@ -1,4 +1,4 @@
-"""Messages the 300 samples do not contain. These run on the backup rules, without Grok."""
+"""Messages the 300 samples do not contain. These run on the backup rules, without the AI."""
 import json
 
 import pytest
@@ -7,8 +7,9 @@ from app import understand as u
 
 
 @pytest.fixture(autouse=True)
-def no_grok(monkeypatch):
-    monkeypatch.delenv("XAI_API_KEY", raising=False)
+def no_ai(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    u._resting.clear()
 
 
 @pytest.mark.parametrize("text, day, slot", [
@@ -79,7 +80,7 @@ def test_address_and_day_together():
     assert (m.day, m.slot) == ("tomorrow", "evening") and "Rose" not in masked
 
 
-def test_private_details_never_reach_grok(monkeypatch):
+def test_private_details_never_reach_the_ai(monkeypatch):
     sent = []
 
     class Http:
@@ -88,9 +89,10 @@ def test_private_details_never_reach_grok(monkeypatch):
             sent.append(json.dumps(kw["json"], ensure_ascii=False))
             raise TimeoutError
 
-    monkeypatch.setenv("XAI_API_KEY", "k")
-    real = u.ask_grok
-    monkeypatch.setattr(u, "ask_grok", lambda masked, context: real(masked, context, Http))
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    real = u.ask_ai
+    monkeypatch.setattr(u, "ask_ai", lambda masked, context: real(masked, context, Http))
+    u._resting.clear()
     for text in ("I am Kavya, call me on 98765 43210 or a@b.com",
                  "Kavya here. Flat 302, Shanti Apartments, near SBI ATM, 400021. Come tomorrow evening",
                  "+91-9876543210 pe call karo"):
@@ -103,7 +105,7 @@ def test_private_details_never_reach_grok(monkeypatch):
         assert not any(secret in s for s in sent), secret
 
 
-def test_grok_reply_is_read_and_priced(monkeypatch):
+def test_ai_reply_is_read_and_priced(monkeypatch):
     out = {"intents": ["reschedule"], "day": "day_of_month", "day_of_month": 25, "slot": "evening", "language": "hinglish"}
 
     class Http:
@@ -111,17 +113,61 @@ def test_grok_reply_is_read_and_priced(monkeypatch):
         def post(url, **kw):
             import httpx
             return httpx.Response(200, request=httpx.Request("POST", url), json={
-                "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(out)}]}],
-                "usage": {"input_tokens": 1000, "output_tokens": 100}})
+                "choices": [{"message": {"content": json.dumps(out)}}],
+                "usage": {"prompt_tokens": 1000, "completion_tokens": 100}})
 
-    monkeypatch.setenv("XAI_API_KEY", "k")
-    m = u.ask_grok("x", "", Http)
-    assert (m.day, m.slot, m.lang, m.source) == ("date:25", "evening", "hinglish", "grok")
-    assert m.cost_usd == pytest.approx(0.0015)
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    m = u.ask_ai("x", "", Http)
+    assert (m.day, m.slot, m.lang, m.source) == ("date:25", "evening", "hinglish", "ai")
+    assert m.cost_usd == pytest.approx(0.000206)
 
 
-def test_stop_wins_over_grok_and_off_topic_has_no_day(monkeypatch):
-    monkeypatch.setattr(u, "ask_grok", lambda *a: u.Meaning({"abuse"}, source="grok"))
+def test_stop_wins_over_the_ai_and_off_topic_has_no_day(monkeypatch):
+    monkeypatch.setattr(u, "ask_ai", lambda *a: u.Meaning({"abuse"}, source="ai"))
     assert u.understand("mujhe message mat karo")[0].intents == {"opt_out"}
-    monkeypatch.setattr(u, "ask_grok", lambda *a: u.Meaning({"off_topic"}, day="today", source="grok"))
+    monkeypatch.setattr(u, "ask_ai", lambda *a: u.Meaning({"off_topic"}, day="today", source="ai"))
     assert u.understand("Aaj match kaun jeeta?")[0].day is None
+
+
+def test_when_one_model_is_used_up_the_next_one_answers(monkeypatch):
+    import httpx
+    asked, out = [], {"intents": ["human"], "day": "none", "day_of_month": 0, "slot": "none", "language": "en"}
+
+    class Http:
+        @staticmethod
+        def post(url, **kw):
+            asked.append(kw["json"]["model"])
+            if len(asked) == 1:
+                return httpx.Response(429, headers={"retry-after": "600"}, request=httpx.Request("POST", url))
+            return httpx.Response(200, request=httpx.Request("POST", url), json={"choices": [{"message": {"content": json.dumps(out)}}]})
+
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    u._resting.clear()
+    assert u.ask_ai("x", "", Http).intents == {"human"} and u.ask_ai("x", "", Http)
+    first, second = list(u._MODELS)[:2]
+    assert asked == [first, second, second]  # the tired model is left alone
+    u._resting.clear()
+
+
+@pytest.mark.parametrize("text, plain", [
+    ("kal shaam ko bhej do", True), ("I don't want it anymore, return it", True), ("Online pay kar sakta hoon kya?", True),
+    ("kal nahi, parso shaam ko", False), ("office se 7 baje aata hoon, kal uske baad", False), ("online nahi karunga", False),
+    ("wapas kab aaoge?", False), ("mera number list se hata do", False), ("tomorrow morning or evening", False),
+])
+def test_only_plain_messages_skip_the_ai(monkeypatch, text, plain):
+    asked = []
+    monkeypatch.setattr(u, "ask_ai", lambda *a: asked.append(1))
+    u.understand(text)
+    assert (not asked) == plain
+
+
+def test_a_refused_key_is_visible(monkeypatch):
+    import httpx
+
+    class Http:
+        @staticmethod
+        def post(url, **kw):
+            return httpx.Response(401, request=httpx.Request("POST", url))
+
+    monkeypatch.setenv("GROQ_API_KEY", "expired")
+    assert u.ask_ai("x", "", Http) is None and "refused" in u.ai_state["last"]

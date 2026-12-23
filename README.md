@@ -6,7 +6,7 @@ Chats with customers whose delivery failed, in English, Hinglish, Hindi or Tamil
 | File | Job |
 |---|---|
 | `app/tms.py` | Talks to the TMS: retries, 30-a-minute limit, one unique number per save |
-| `app/understand.py` | Hides private details, then works out the meaning (Grok, with backup rules) |
+| `app/understand.py` | Hides private details, then works out the meaning (word rules for plain messages, AI models on Groq for the rest) |
 | `app/agent.py` | Follows Dellivery's rules and decides what happens next |
 | `app/replies.py` | Every sentence we can send, in four languages |
 | `app/db.py` | Stores chats and the timeline (Postgres, or a local file while developing) |
@@ -15,14 +15,15 @@ Chats with customers whose delivery failed, in English, Hinglish, Hindi or Tamil
 ## Run it
 
     pip install -r requirements.txt
-    copy .env.example .env        # then fill in TMS_API_KEY and XAI_API_KEY
+    copy .env.example .env        # then fill in TMS_API_KEY and GROQ_API_KEY
     uvicorn app.main:app          # customer demo at /, staff screen at /ops
 
 ## Test it
 
     pytest                                # edge cases, privacy, TMS failures
-    python -m tests.eval_samples          # the 300 sample chats with Grok
+    python -m tests.eval_samples          # the 300 sample chats with the AI
     python -m tests.eval_samples --rules  # the same with backup rules only
+    python -m tests.eval_hard             # hard messages not in the samples, per AI model
 
 ## Known limits
 

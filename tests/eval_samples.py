@@ -1,6 +1,6 @@
 """Plays the 300 sample conversations and compares what we save with the right answer.
 
-Run:  python -m tests.eval_samples          (uses Grok if XAI_API_KEY is set)
+Run:  python -m tests.eval_samples          (uses the AI if GROQ_API_KEY is set)
       python -m tests.eval_samples --rules  (backup rules only)
 """
 import json
@@ -57,13 +57,13 @@ def play(sample: dict, store: Store) -> tuple[list[str], list[tuple], float, lis
     if first_reply and sample["customer_turns"][0] != "STOP" and find_lang(first_reply) != sample["language"]:
         wrong.append(f"replied in {find_lang(first_reply)}: {first_reply}")
     log = store.rows(events, conv["id"])
-    read_by = ["grok" if "by grok" in e["detail"] else "rules" for e in log if e["kind"] == "message_received" and "read by" in e["detail"]]
+    read_by = ["ai" if "by ai" in e["detail"] else "rules" for e in log if e["kind"] == "message_received" and "read by" in e["detail"]]
     return wrong, tms.writes, sum(e["cost_usd"] for e in log), read_by
 
 
 def main() -> int:
     if "--rules" in sys.argv:
-        os.environ.pop("XAI_API_KEY", None)
+        os.environ.pop("GROQ_API_KEY", None)
     sys.stdout.reconfigure(encoding="utf-8")
     samples = [json.loads(line) for line in SAMPLES.open(encoding="utf-8")]
     store, right, total, cost, rescued, readers = Store(connect("sqlite://")), Counter(), Counter(), 0.0, 0, Counter()
@@ -80,7 +80,7 @@ def main() -> int:
     for action in total:
         print(f"{action:16}{right[action]:4} / {total[action]}")
     print(f"{'all':16}{right.total():4} / {total.total()}   AI cost ${cost:.4f}, ${cost / max(rescued, 1):.6f} per rescued shipment")
-    print(f"messages read by: {dict(readers)}")  # if Grok is on but this says only rules, Grok is failing
+    print(f"messages read by: {dict(readers)}")  # if the AI is on but it is never listed here, it is failing
     return right.total() != total.total()
 
 
