@@ -185,6 +185,97 @@ T = {
         "hi": "आपकी डिलीवरी {day}, {slot} के लिए बुक है। हम पक्का घंटा नहीं बता सकते। बदलना हो तो नया दिन या समय भेजें।",
         "ta": "உங்கள் டெலிவரி {day}, {slot} க்கு பதிவாகியுள்ளது. சரியான மணி நேரத்தைச் சொல்ல முடியாது. மாற்ற வேண்டுமென்றால் புதிய நாள் அல்லது நேரத்தை அனுப்புங்கள்.",
     },
+    # answers to questions
+    "not_booked": {
+        "en": "No new delivery is booked yet.",
+        "hinglish": "Abhi koi nayi delivery book nahi hai.",
+        "hi": "अभी कोई नई डिलीवरी बुक नहीं है।",
+        "ta": "புதிய டெலிவரி இன்னும் பதிவாகவில்லை.",
+    },
+    "pay_cash": {
+        "en": "Our record says this order is cash on delivery and not paid yet. Please keep ₹{amount} ready.",
+        "hinglish": "Hamare record mein yeh order cash on delivery hai, abhi paid nahi hai. ₹{amount} taiyaar rakhein.",
+        "hi": "हमारे रिकॉर्ड में यह ऑर्डर कैश ऑन डिलीवरी है, अभी भुगतान नहीं हुआ है। कृपया ₹{amount} तैयार रखें।",
+        "ta": "எங்கள் பதிவில் இது கேஷ் ஆன் டெலிவரி, இன்னும் பணம் செலுத்தப்படவில்லை. ₹{amount} தயாராக வைத்திருங்கள்.",
+    },
+    "or_online": {
+        "en": "If you would rather pay online, just tell us.",
+        "hinglish": "Online pay karna ho toh bata dein.",
+        "hi": "ऑनलाइन भुगतान करना हो तो बता दें।",
+        "ta": "ஆன்லைனில் செலுத்த விரும்பினால் சொல்லுங்கள்.",
+    },
+    "pay_after_yes": {
+        "en": "The amount is ₹{amount}. Dellivery sends the payment link after you say yes.",
+        "hinglish": "Amount ₹{amount} hai. Aapke haan kehne ke baad Dellivery payment link bhejega.",
+        "hi": "राशि ₹{amount} है। आपके हाँ कहने के बाद Dellivery भुगतान लिंक भेजेगा।",
+        "ta": "தொகை ₹{amount}. நீங்கள் ஆம் சொன்ன பிறகு Dellivery கட்டண இணைப்பை அனுப்பும்.",
+    },
+    "pay_link": {
+        "en": "This order is set to online payment, amount ₹{amount}. You will get the payment link from Dellivery.",
+        "hinglish": "Yeh order online payment par hai, amount ₹{amount}. Payment link aapko Dellivery se milega.",
+        "hi": "यह ऑर्डर ऑनलाइन भुगतान पर है, राशि ₹{amount}। भुगतान लिंक आपको Dellivery से मिलेगा।",
+        "ta": "இந்த ஆர்டர் ஆன்லைன் கட்டணத்தில் உள்ளது, தொகை ₹{amount}. கட்டண இணைப்பு Dellivery இலிருந்து வரும்.",
+    },
+    "pay_paid": {
+        "en": "Our record says this order is already paid. There is nothing to pay at the door.",
+        "hinglish": "Hamare record mein yeh order paid hai. Delivery par kuch nahi dena hai.",
+        "hi": "हमारे रिकॉर्ड में इस ऑर्डर का भुगतान हो चुका है। डिलीवरी पर कुछ नहीं देना है।",
+        "ta": "எங்கள் பதிவில் இந்த ஆர்டருக்கு பணம் செலுத்தப்பட்டுள்ளது. டெலிவரியின் போது எதுவும் செலுத்த வேண்டாம்.",
+    },
+    "pay_returned": {
+        "en": "This parcel is going back to {brand}, so there is nothing to pay to the courier.",
+        "hinglish": "Yeh parcel {brand} ko wapas ja raha hai, isliye courier ko kuch nahi dena hai.",
+        "hi": "यह पार्सल {brand} को वापस जा रहा है, इसलिए कूरियर को कुछ नहीं देना है।",
+        "ta": "இந்த பார்சல் {brand} க்கு திரும்பச் செல்கிறது, எனவே கூரியருக்கு எதுவும் செலுத்த வேண்டாம்.",
+    },
+    "why_CUSTOMER_NOT_REACHABLE": {
+        "en": "The courier could not reach you by phone or at the door.",
+        "hinglish": "Courier aapse phone par ya ghar par mil nahi paya.",
+        "hi": "कूरियर आपसे फ़ोन पर या घर पर मिल नहीं पाया।",
+        "ta": "கூரியரால் உங்களை தொலைபேசியிலோ வீட்டிலோ தொடர்பு கொள்ள முடியவில்லை.",
+    },
+    "why_FUTURE_DELIVERY_REQUESTED": {
+        "en": "The courier noted that you asked for delivery later.",
+        "hinglish": "Courier ne likha hai ki aapne baad mein aane ko kaha tha.",
+        "hi": "कूरियर ने लिखा है कि आपने बाद में आने को कहा था।",
+        "ta": "பிறகு வரச் சொன்னதாக கூரியர் குறிப்பிட்டுள்ளார்.",
+    },
+    "why_ADDRESS_ISSUE": {
+        "en": "The courier could not find your address with the details we had.",
+        "hinglish": "Hamare paas jo address tha, usse courier ko aapka ghar nahi mila.",
+        "hi": "हमारे पास जो पता था, उससे कूरियर को आपका घर नहीं मिला।",
+        "ta": "எங்களிடம் இருந்த முகவரியில் கூரியரால் உங்கள் வீட்டைக் கண்டுபிடிக்க முடியவில்லை.",
+    },
+    "why_COD_NOT_READY": {
+        "en": "The courier noted that cash was not ready at the door.",
+        "hinglish": "Courier ne likha hai ki delivery ke samay cash ready nahi tha.",
+        "hi": "कूरियर ने लिखा है कि डिलीवरी के समय नकद तैयार नहीं था।",
+        "ta": "டெலிவரி நேரத்தில் பணம் தயாராக இல்லை என்று கூரியர் குறிப்பிட்டுள்ளார்.",
+    },
+    "why_CUSTOMER_REFUSED": {
+        "en": "The courier noted that the parcel was refused at the door.",
+        "hinglish": "Courier ne likha hai ki parcel lene se mana kar diya gaya tha.",
+        "hi": "कूरियर ने लिखा है कि पार्सल लेने से मना कर दिया गया था।",
+        "ta": "பார்சலை வாங்க மறுத்ததாக கூரியர் குறிப்பிட்டுள்ளார்.",
+    },
+    "address_old": {
+        "en": "The courier will use the address on your order. We do not show it here, for your privacy. If it needs a change, send the full correct address.",
+        "hinglish": "Courier aapke order wale address par aayega. Privacy ke liye hum use yahan nahi dikhate. Badalna ho toh poora sahi address bhejein.",
+        "hi": "कूरियर आपके ऑर्डर वाले पते पर आएगा। गोपनीयता के लिए हम उसे यहाँ नहीं दिखाते। बदलना हो तो पूरा सही पता भेजें।",
+        "ta": "உங்கள் ஆர்டரில் உள்ள முகவரிக்கே கூரியர் வருவார். தனியுரிமைக்காக அதை இங்கே காட்டுவதில்லை. மாற்ற வேண்டுமென்றால் முழு சரியான முகவரியை அனுப்புங்கள்.",
+    },
+    "address_new": {
+        "en": "The courier will use the new address you gave us in this chat.",
+        "hinglish": "Courier us naye address par aayega jo aapne is chat mein diya hai.",
+        "hi": "कूरियर उस नए पते पर आएगा जो आपने इस चैट में दिया है।",
+        "ta": "இந்த உரையாடலில் நீங்கள் கொடுத்த புதிய முகவரிக்கு கூரியர் வருவார்.",
+    },
+    "do_not_know": {
+        "en": "I do not have that information. Our team can help you: {contact}.",
+        "hinglish": "Iski jaankari mere paas nahi hai. Hamari team madad kar sakti hai: {contact}.",
+        "hi": "इसकी जानकारी मेरे पास नहीं है। हमारी टीम मदद कर सकती है: {contact}।",
+        "ta": "அந்தத் தகவல் என்னிடம் இல்லை. எங்கள் குழு உதவும்: {contact}.",
+    },
     # other directions
     "no_discount": {
         "en": "Sorry, we cannot offer discounts or refunds here.",

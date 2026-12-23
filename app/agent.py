@@ -227,7 +227,7 @@ class Agent:
         if "off_topic" in wants:
             first.append(self._say(conv, "off_topic"))
         if "order_question" in wants:
-            first.append(self._say(conv, "order_info"))
+            first += self._answers(conv, m.asks)
 
         if "return" in wants:
             if m.day or m.slot:  # "return it, or come tomorrow": do not guess
@@ -245,8 +245,8 @@ class Agent:
             return self._no(conv, first)
         if "discount" in wants and not s["pending"] and not s["booked"]:
             return self._ask(conv, "new_day_or_return", first)
-        if wants == {"order_question"} and s["done"] and not s["pending"]:
-            return [f"{self._question(conv)} {first[0]}"]  # "time?" after booking: the booking comes first
+        if wants == {"order_question"} and s["done"] and not s["pending"] and s["asked"] is None:
+            return [" ".join(first)]  # all is settled: answer what they asked and nothing else
         if first:
             return [" ".join([*first, self._question(conv)])]
         s["confused"] += 1
@@ -408,6 +408,31 @@ class Agent:
         if s["booked"]:
             return self._say(conv, "booked", **s["booked"])
         return self._say(conv, "done_rto" if s["done"][-1:] == ["rto"] else "all_set" if s["done"] else "ask_when")
+
+    def _answers(self, conv: dict, asks: set) -> list[str]:
+        """Answer the question they really asked, using only facts we have."""
+        s, ndr, out = conv["state"], conv["ndr"], []
+        returned = s["done"][-1:] == ["rto"]
+        if "booking" in asks:
+            out.append(self._say(conv, "booked", **s["booked"]) if s["booked"] else self._say(conv, "done_rto" if returned else "not_booked"))
+        if "payment" in asks:
+            mode = ndr.get("payment_mode") or "COD"
+            switching = any(p["action"] == "payment-mode" for p in s["pending"])
+            out.append(self._say(conv, "pay_returned" if returned else "pay_after_yes" if switching else "pay_link" if "payment-mode" in s["done"] or mode == "PREPAID_PENDING"
+                                 else "pay_cash" if mode == "COD" else "pay_paid"))
+            if out[-1] == self._say(conv, "pay_cash") and s["asked"] is None:
+                out.append(self._say(conv, "or_online"))
+        if "reason" in asks:
+            out.append(self._say(conv, f"why_{ndr['reason_code']}" if ndr.get("reason_code") in OPENERS else "do_not_know"))
+        if "address" in asks:
+            out.append(self._say(conv, "address_new" if "address" in s["done"] else "address_old"))
+        if "other" in asks:
+            out.append(self._say(conv, "do_not_know"))
+        if "order" in asks or not out:
+            out.append(self._say(conv, "order_info"))
+            if s["booked"] and "booking" not in asks:  # "what did I order?" and "what did I book?" are easily confused
+                out.append(self._say(conv, "booked", **s["booked"]))
+        return out
 
     def _to_staff(self, conv: dict, why: str) -> str:
         conv["status"] = "staff"

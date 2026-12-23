@@ -23,6 +23,7 @@ LANGS = ("en", "hinglish", "hi", "ta")
 SLOTS = ("morning", "afternoon", "evening")
 INTENTS = ("reschedule", "address", "prepaid", "pay_cash", "return", "discount", "opt_out", "abuse",
            "off_topic", "order_question", "human", "wrong_number", "yes", "no", "unclear")
+ASKS = ("booking", "payment", "reason", "address", "order", "other")  # what an order_question is about
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 DAYS = ("today", "tomorrow", "day_after_tomorrow", "in_3_days", "later_than_3_days", *WEEKDAYS)
 
@@ -30,6 +31,7 @@ DAYS = ("today", "tomorrow", "day_after_tomorrow", "in_3_days", "later_than_3_da
 @dataclass
 class Meaning:
     intents: set = field(default_factory=set)
+    asks: set = field(default_factory=set)  # which of ASKS an order_question is about
     day: str | None = None   # one of DAYS, or "date:25" for a day of the month
     slot: str | None = None  # one of SLOTS, or "any"
     lang: str | None = None  # None = the message gives no clue
@@ -296,6 +298,16 @@ _RULES = {
 }
 
 
+# "is it paid?", "I already paid": a question about payment, not a request to change it
+_PAID = words("(?:is|was) (?:it|this|my order) (?:already )?(?:paid|cod|prepaid)", "already paid", "pay kar diya", "payment (?:ho gaya|ho chuka|hua|done)", "भुगतान हो (?:गया|चुका)", "पेमेंट हो (?:गया|चुका)")
+_ASKS = {
+    "payment": words("paid", "payment", "cod", "cash on delivery", "how much", "amount", "price", "kitna", "kitne paise", "कितना", "कितने पैसे", "भुगतान", "எவ்வளவு"),
+    "booking": words("when", "time", "what time", "kab", "kitne baje", "booked?", "earlier", "कब", "कितने बजे", "எப்போது"),
+    "reason": words("why", "kyun", "kyu", "kyon", "क्यों", "ஏன்"),
+    "address": words("which address", "what address", "kis address", "kaunsa address", "किस पते", "எந்த முகவரி"),
+}
+
+
 def by_rules(masked: str) -> Meaning:
     m = Meaning(lang=find_lang(masked))
     text = _GREETING.sub(" ", masked)
@@ -319,8 +331,11 @@ def by_rules(masked: str) -> Meaning:
         m.intents.add("yes")
     elif _NO.search(text) and not m.intents & {"return", "wrong_number"}:
         m.intents.add("no")
-    if not m.intents:
-        m.intents = {"unclear"}
+    if _PAID.search(text):
+        m.intents = {"order_question"}
+    if not m.intents or m.intents == {"order_question"}:
+        m.asks = {name for name, pattern in _ASKS.items() if pattern.search(text)}
+        m.intents = {"order_question"} if m.asks or m.intents else {"unclear"}
     return m
 
 
@@ -330,12 +345,13 @@ _SCHEMA = {
     "type": "object",
     "properties": {
         "intents": {"type": "array", "items": {"type": "string", "enum": list(INTENTS)}},
+        "asks": {"type": "array", "items": {"type": "string", "enum": list(ASKS)}},
         "day": {"type": "string", "enum": ["none", "day_of_month", *DAYS]},
         "day_of_month": {"type": "integer"},
         "slot": {"type": "string", "enum": ["none", "any", *SLOTS]},
         "language": {"type": "string", "enum": list(LANGS)},
     },
-    "required": ["intents", "day", "day_of_month", "slot", "language"],
+    "required": ["intents", "asks", "day", "day_of_month", "slot", "language"],
     "additionalProperties": False,
 }
 _PROMPT = """You label one chat message from a customer of an Indian courier whose delivery failed. Output labels only.
@@ -349,10 +365,16 @@ return: does not want the parcel, wants to cancel, says keep it, or never ordere
 discount: asks for a lower price, discount, refund, free delivery or compensation, even as a condition
 opt_out: asks us to stop MESSAGING them or remove their number ("stop bhejna band karo", "मैसेज मत करो")
 abuse: insults or anger with no request. "stop wasting my time", "परेशान मत करो", "baar baar message kyun" are abuse, NOT opt_out
-off_topic: nothing to do with the delivery. order_question: asks what the order is, who we are, the amount, or about what is already booked or said ("time?", "kab aaoge?", "what did you say?")
+off_topic: nothing to do with the delivery. order_question: any question about this order, us, or what is booked or paid. "is it paid?", "cash on delivery or already paid?", "I already paid" are order_question, NOT prepaid or pay_cash
 human: wants a person or a phone call. wrong_number: says we have the wrong person
 yes / no: a plain answer to our last question. If they change something instead ("yes but morning", "make it later"), add that intent; do not say only yes
 unclear: none of these
+
+asks (only for order_question, else empty):
+booking: when it comes, where it is, what is booked, what we said before ("time?", "kab aaoge?", "what did I book?")
+payment: paid or not, cash or online, how much, the payment link. reason: why it was not delivered
+address: which address it goes to. order: what the item is, which brand, who we are
+other: any other question, such as opening or checking the box before paying, size, warranty, courier's name or number, returns policy
 
 day: the delivery day they want in the end. kal/कल/நாளை = tomorrow, parso/परसों/நாளை மறுநாள் = day_after_tomorrow. "kal nahi, parso" = day_after_tomorrow. A day they were away is not a delivery day. If they shift the day in our last question ("ek din baad" = one day later), give the shifted day. For "25 Dec" use day_of_month and fill the number, else 0. "none" if not said.
 slot: morning = before 12, afternoon/lunch = 12 to 4, evening/saayangalam = after 4. If only free after an hour, use the slot after it ("7 baje ke baad" = evening). "any" only if truly any time. "none" if not said.
@@ -373,6 +395,9 @@ ai_state = {"last": "not used yet"}  # shown on /health, because the backup rule
 def _read(out: dict) -> Meaning:
     m = Meaning(source="ai")
     m.intents = {i for i in out["intents"] if i in INTENTS} or {"unclear"}
+    m.asks = {a for a in out.get("asks", []) if a in ASKS}
+    if m.asks and m.intents == {"unclear"}:
+        m.intents = {"order_question"}
     if out["day"] == "day_of_month" and 1 <= out["day_of_month"] <= 31:
         m.day = f"date:{out['day_of_month']}"
     elif out["day"] in DAYS:
@@ -440,7 +465,7 @@ def _plain(m: Meaning, text: str) -> bool:
     if m.day or m.slot or len(main) != 1 or size > 10:
         return False
     if main == {"prepaid"}:
-        return not re.search(r"(?:online|upi|link|card)\s+(?:\w+\s+)?(?:nahi|mat|not)|(?:not|no|don'?t)\s+(?:\w+\s+)?(?:online|upi|link|card)|ऑनलाइन (?:\S+ )?नहीं", text, re.I)
+        return not re.search(r"\b(?:paid|already|done|kiya|diya|gaya|or|ya)\b|(?:online|upi|link|card)\s+(?:\w+\s+)?(?:nahi|mat|not)|(?:not|no|don'?t)\s+(?:\w+\s+)?(?:online|upi|link|card)|ऑनलाइन (?:\S+ )?नहीं", text, re.I)
     if main <= {"return", "discount"}:
         return "?" not in text and not _ASKING.search(text)
     return main <= {"abuse", "off_topic"}

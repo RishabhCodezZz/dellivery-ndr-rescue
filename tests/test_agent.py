@@ -113,7 +113,7 @@ def test_change_after_booking_and_back_again():
 def test_questions_after_booking_get_the_booking(monkeypatch, meaning):
     c = Chat()
     c.say("tomorrow afternoon", "yes")
-    monkeypatch.setattr("app.agent.understand", lambda text, **k: (Meaning(set(meaning)), text))
+    monkeypatch.setattr("app.agent.understand", lambda text, **k: (Meaning(set(meaning), asks={"booking"}), text))
     for _ in range(1 if meaning == {"unclear"} else 2):
         out = c.say("time?")
         if meaning == {"order_question"}:
@@ -123,6 +123,50 @@ def test_questions_after_booking_get_the_booking(monkeypatch, meaning):
     assert "24 December, evening" in c.say("evening")  # and changing it still works
     c.say("yes")
     assert c.booked == [("24", "afternoon"), ("24", "evening")]
+
+
+def ask(c, monkeypatch, *asks):
+    with monkeypatch.context() as mp:
+        mp.setattr("app.agent.understand", lambda text, **k: (Meaning({"order_question"}, asks=set(asks)), text))
+        return c.say("?")
+
+
+def test_each_question_gets_its_own_answer(monkeypatch):
+    c = Chat()
+    assert "No new delivery is booked" in ask(c, monkeypatch, "booking")
+    assert "When should we come" in ask(c, monkeypatch, "payment")  # the open question is repeated
+    c.say("tomorrow afternoon", "yes")
+    paid = ask(c, monkeypatch, "payment")
+    assert "not paid yet" in paid and "499" in paid and "booked" not in paid
+    assert "could not reach you" in ask(c, monkeypatch, "reason")
+    where = ask(c, monkeypatch, "address")
+    assert "address on your order" in where and "Civil Lines" not in where  # may be the wrong person asking
+    assert "do not have that information" in ask(c, monkeypatch, "other")
+    both = ask(c, monkeypatch, "payment", "booking")
+    assert "not paid yet" in both and "booked for" in both
+    assert "tell us" in paid
+    order = ask(c, monkeypatch, "order")
+    assert "Kurta" in order and "booked for" in order
+    c.say("I want to pay online")
+    assert "after you say yes" in ask(c, monkeypatch, "payment")
+    c.say("yes")
+    assert "payment link" in ask(c, monkeypatch, "payment")
+    c.say("return it", "yes")
+    assert "nothing to pay" in ask(c, monkeypatch, "payment") and "going back" in ask(c, monkeypatch, "payment")
+
+
+@pytest.mark.parametrize("text", ["is it paid", "cash on delivery or is it already paid", "I already paid online", "payment ho gaya kya?"])
+def test_asking_about_payment_changes_nothing_even_without_the_ai(text):
+    c = Chat()
+    c.say("tomorrow afternoon", "yes")
+    out = c.say(text)
+    assert "499" in out and ("not paid yet" in out or "abhi paid nahi hai" in out)
+    assert [a for a, _ in c.tms.writes] == ["reattempt"]
+
+
+def test_the_online_offer_is_not_made_twice(monkeypatch):
+    out = ask(Chat("COD_NOT_READY"), monkeypatch, "payment")
+    assert "not paid yet" in out and "Would you like to pay online" in out and "just tell us" not in out
 
 
 def test_an_exact_hour_is_not_promised():
