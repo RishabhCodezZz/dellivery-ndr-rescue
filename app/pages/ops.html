@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NDR desk</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:#f5f5f5;color:#2d3142;font:14px/1.45 system-ui,"Nirmala UI",sans-serif}
+button,select,input{font:inherit;color:inherit;min-height:36px;border:1px solid #aab0bd;border-radius:6px;background:#fff;padding:0 10px}
+button{cursor:pointer;font-weight:600}button:hover{background:#eef0f4}button:disabled{opacity:.5;cursor:default}
+button.main{background:#bf4520;border-color:#bf4520;color:#fff}button.main:hover{background:#a53a19}
+:focus-visible{outline:3px solid #2e5aa8;outline-offset:1px}
+header{display:flex;flex-wrap:wrap;gap:12px 36px;align-items:center;padding:12px 20px;background:#fff;border-bottom:1px solid #d0d1d5}
+h1{font-size:18px;margin:0 auto 0 0}
+.number b{display:block;font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}.number span{color:#4f5d75;font-size:13px}
+#filters{display:flex;flex-wrap:wrap;gap:8px;padding:10px 20px;border-bottom:1px solid #d0d1d5}
+#filters input{flex:1 1 200px;max-width:320px}
+#panes{flex:1;min-height:0;display:grid;grid-template-columns:minmax(280px,1fr) minmax(320px,1.5fr) minmax(250px,.9fr)}
+#panes>section{min-height:0;overflow-y:auto;border-right:1px solid #d0d1d5}
+#list button.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;border:0;border-bottom:1px solid #e1e2e6;border-radius:0;padding:10px 16px 10px 20px;background:none;font-weight:400}
+#list button.row:hover{background:#eceef2}#list button.row[aria-current=true]{background:#e2e6ee}
+.row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row small{color:#4f5d75;font-size:13px}.row small:last-child{text-align:right}
+.tag{font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;background:#e4e6eb;color:#3b455a;white-space:nowrap;align-self:center}
+.tag.staff,.tag.human{background:#bf4520;color:#fff}.tag.resolved{background:#d5ecd9;color:#1d5a2d}.tag.no_reply{background:#f7e3c3;color:#6d4306}
+#list p,.empty{padding:20px;color:#4f5d75;margin:0}#more{margin:12px 20px}
+#talk{display:flex;flex-direction:column;background:#fff}
+#talk .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid #d0d1d5}.top b{margin-right:auto}
+#log{flex:1;overflow-y:auto;list-style:none;margin:0;padding:16px;display:flex;flex-direction:column;gap:8px}
+#log li{max-width:80%;padding:8px 12px;border-radius:8px;background:#e9ebf0;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
+#log li.agent,#log li.staff{align-self:flex-end;background:#dcebdf}#log li.staff{background:#fbe3d9}
+#log small{display:block;color:#4f5d75;font-size:12px}
+#act{border-top:1px solid #d0d1d5;padding:10px 16px;display:grid;gap:8px}
+#act form{display:flex;gap:8px;flex-wrap:wrap}#act form input[name=text]{flex:1}
+#problem{color:#a02c12;margin:0}#problem:empty{display:none}
+#facts{padding:16px 20px}#facts h2{font-size:14px;margin:20px 0 8px}#facts h2:first-child{margin-top:0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}dt{color:#4f5d75}dd{margin:0;overflow-wrap:anywhere}
+ol{list-style:none;margin:0;padding:0}ol li{padding:0 0 12px 14px;border-left:2px solid #c5cad5;position:relative}
+ol li::before{content:"";position:absolute;left:-5px;top:6px;width:8px;height:8px;border-radius:50%;background:#4f5d75}ol small{color:#4f5d75;display:block}
+#back{display:none}[hidden]{display:none!important}
+@media(max-width:900px){
+  html,body{height:auto}#panes{display:block}#panes>section{border:0;overflow:visible}
+  body.open #list,body:not(.open) #talk,body:not(.open) #facts{display:none!important}#back{display:block}
+  #log{max-height:55vh}button,select,input{min-height:44px}.number b{font-size:18px}header{gap:10px 22px}h1{width:100%}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>NDR desk</h1>
+  <div class="number"><b id="n-contacted">–</b><span>contacted</span></div>
+  <div class="number"><b id="n-resolved">–</b><span>resolved</span></div>
+  <div class="number"><b id="n-rescued">–</b><span id="n-rescued-label">rescued</span></div>
+  <div class="number"><b id="n-time">–</b><span>usual time to resolve</span></div>
+  <div class="number"><b id="n-cost">–</b><span>AI cost per rescue</span></div>
+</header>
+<div id="filters">
+  <input id="search" type="search" placeholder="Search name, AWB, brand or phone" aria-label="Search">
+  <select id="status" aria-label="Status"></select>
+  <select id="reason" aria-label="Reason"></select>
+  <select id="lang" aria-label="Language"></select>
+  <select id="brand" aria-label="Brand"><option value="">All brands</option></select>
+  <select id="source" aria-label="Which chats"><option value="pilot">Our customers</option><option value="eval">Judges’ tests</option></select>
+</div>
+<div id="panes">
+  <section id="list" aria-label="Conversations"><div id="rows"></div><button id="more" hidden>Show more</button></section>
+  <section id="talk" aria-label="Conversation">
+    <p class="empty" id="none">Choose a conversation to read it.</p>
+    <div class="top" hidden><button id="back">Back</button><b id="who"></b><span class="tag" id="tag"></span><button class="main" id="takeover">Take over chat</button><button id="release">Hand back to agent</button></div>
+    <ul id="log" aria-live="polite" hidden></ul>
+    <div id="act" hidden>
+      <p id="problem" role="alert"></p>
+      <form id="write"><input name="text" aria-label="Message to customer" placeholder="Write to the customer" maxlength="1000" autocomplete="off"><button class="main">Send</button></form>
+      <form id="book"><input name="date" type="date" aria-label="Delivery day" required><select name="slot" aria-label="Delivery time"><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option></select><button>Book delivery</button><button type="button" id="return">Return parcel</button></form>
+    </div>
+  </section>
+  <section id="facts" aria-label="Parcel"></section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const STATUS = {staff: "Needs a person", human: "Person chatting", open: "In progress", no_reply: "No reply", resolved: "Resolved", returned: "Returning", closed: "Ended politely", opted_out: "Said STOP"};
+const REASON = {CUSTOMER_NOT_REACHABLE: "Not reachable", ADDRESS_ISSUE: "Address problem", FUTURE_DELIVERY_REQUESTED: "Come later", COD_NOT_READY: "No cash ready", CUSTOMER_REFUSED: "Refused"};
+const LANG = {en: "English", hinglish: "Hinglish", hi: "Hindi", ta: "Tamil"};
+const EVENT = {delivery_failed: "Delivery failed", not_contacted: "Not contacted", message_received: "Customer wrote", reminder_sent: "Reminder sent", handed_to_staff: "Handed to staff",
+  tms_unavailable: "TMS not answering", tms_refused: "TMS refused", reattempt_booked: "New delivery booked", address_updated: "Address updated", switched_to_online_payment: "Switched to online payment",
+  return_confirmed: "Return confirmed", opted_out: "Customer said STOP", closed: "Chat ended", staff_took_over: "Staff took over", handed_back_to_agent: "Handed back to agent", staff_message: "Staff wrote"};
+const options = (id, all, map) => $(id).replaceChildren(new Option(all, ""), ...Object.entries(map).map(([v, t]) => new Option(t, v)));
+options("status", "Any status", STATUS); options("reason", "Any reason", REASON); options("lang", "Any language", LANG);
+const el = (tag, text, cls) => Object.assign(document.createElement(tag), {textContent: text ?? "", className: cls || ""});
+const when = iso => new Date(iso).toLocaleString([], {day: "numeric", month: "short", hour: "numeric", minute: "2-digit"});
+let current = null, limit = 50, drawn = "", asked = 0;
+
+async function api(path, body) {
+  const r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please check what you entered.");
+  return data;
+}
+async function loadList() {
+  const mine = ++asked, q = new URLSearchParams(["search", "status", "reason", "lang", "brand", "source"].map(k => [k, $(k).value]));
+  let rows = [], data;
+  for (let offset = 0; offset < limit; offset += 50) {
+    data = await api(`/api/ops/conversations?${q}&offset=${offset}`);
+    rows.push(...data.rows);
+    if (data.rows.length < 50) break;
+  }
+  if (mine !== asked) return;  // a newer search is already on its way
+  const n = data.numbers;
+  $("n-contacted").textContent = n.contacted; $("n-resolved").textContent = n.resolved;
+  $("n-rescued").textContent = n.rescued_pct === null ? "–" : n.rescued_pct + "%"; $("n-rescued-label").textContent = `rescued (${n.rescued})`;
+  $("n-time").textContent = n.median_minutes === null ? "–" : n.median_minutes < 90 ? `${n.median_minutes} min` : `${(n.median_minutes / 60).toFixed(1)} h`;
+  $("n-cost").textContent = n.cost_per_rescue_inr === null ? "–" : "₹" + n.cost_per_rescue_inr.toFixed(2);
+  if ($("brand").options.length !== data.brands.length + 1) {
+    const keep = $("brand").value; $("brand").replaceChildren(new Option("All brands", ""), ...data.brands.map(b => new Option(b, b))); $("brand").value = keep;
+  }
+  $("more").hidden = rows.length < limit;
+  const state = JSON.stringify([rows, current]);
+  if (state === drawn) return;
+  drawn = state;
+  const focused = document.activeElement?.dataset?.id;
+  $("rows").replaceChildren(...(rows.length ? rows.map(r => {
+    const b = el("button", "", "row"); b.dataset.id = r.id; b.setAttribute("aria-current", r.id === current);
+    b.append(el("b", r.customer || r.awb), el("span", STATUS[r.status], "tag " + r.status), el("small", `${r.brand}, ${REASON[r.reason] || r.reason}`), el("small", when(r.updated_at)));
+    b.onclick = () => open(r.id); return b;
+  }) : [el("p", "No conversations match these filters.")]));
+  if (focused) document.querySelector(`[data-id="${focused}"]`)?.focus();
+}
+async function open(id) {
+  current = id; document.body.classList.add("open"); $("problem").textContent = "";
+  await loadChat(); loadList();
+}
+let chat = "";
+async function loadChat(ready) {
+  if (!current) return;
+  const id = current, c = ready || await api("/api/ops/conversations/" + id);
+  if (id !== current) return;
+  const now = JSON.stringify(c);
+  if (now === chat) return;
+  chat = now;
+  $("none").hidden = true; document.querySelector(".top").hidden = $("log").hidden = false;
+  const human = c.status === "human";
+  $("who").textContent = c.customer || c.awb; $("tag").textContent = STATUS[c.status]; $("tag").className = "tag " + c.status;
+  $("takeover").hidden = human || c.status === "opted_out"; $("release").hidden = !human; $("act").hidden = !human;
+  const log = $("log"), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60 || log.dataset.id !== id;
+  log.dataset.id = id;
+  log.replaceChildren(...c.messages.map(m => { const li = el("li", m.text, m.sender); li.append(el("small", `${{agent: "Agent", staff: "Staff", customer: "Customer"}[m.sender]}, ${when(m.at)}`)); return li; }));
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  const dl = el("dl"), fact = (k, v) => v && dl.append(el("dt", k), el("dd", v));
+  fact("AWB", c.awb); fact("Brand", c.brand); fact("Item", c.items.join(", ")); fact("To pay", c.amount && "₹" + c.amount);
+  fact("Phone", c.phone); fact("Address", c.address && `${c.address.line1}, ${c.address.city} ${c.address.pincode}`); fact("Language", LANG[c.lang]);
+  fact("Problem", REASON[c.reason] || c.reason); fact("Courier said", c.remark); fact("Attempts", c.attempt); fact("Booked", c.booked && `${c.booked.date}, ${c.booked.slot}`);
+  fact("Waiting to save", c.waiting);
+  const link = Object.assign(el("a", "Open the customer’s chat page"), {href: "/chat/" + c.id, target: "_blank", rel: "noopener"}), p = el("p"); p.append(link);
+  const line = el("ol"); line.append(...c.timeline.map(e => { const li = el("li", EVENT[e.kind] || e.kind); li.append(el("small", [when(e.at), e.detail.replaceAll("_", " ")].filter(Boolean).join(" · "))); return li; }));
+  $("facts").replaceChildren(el("h2", "Parcel"), dl, c.source === "pilot" ? p : "", el("h2", "Timeline"), line);
+}
+async function act(body) {
+  $("problem").textContent = "";
+  const buttons = [...document.querySelectorAll("#talk button")]; buttons.forEach(b => b.disabled = true);
+  try { await loadChat(await api("/api/ops/conversations/" + current, body)); loadList(); return true; }
+  catch (e) { $("act").hidden = false; $("problem").textContent = e.message; }
+  finally { buttons.forEach(b => b.disabled = false); }
+}
+$("takeover").onclick = () => act({action: "takeover"});
+$("release").onclick = () => act({action: "release"});
+$("return").onclick = () => confirm("Return this parcel to the brand?") && act({action: "return"});
+$("write").onsubmit = async e => { e.preventDefault(); const box = e.target.text; if (box.value.trim() && await act({action: "message", text: box.value})) box.value = ""; box.focus(); };
+$("book").onsubmit = e => { e.preventDefault(); act({action: "book", date: e.target.date.value, slot: e.target.slot.value}); };
+$("back").onclick = () => { document.body.classList.remove("open"); current = null; };
+$("more").onclick = () => { limit += 50; loadList(); };
+let typing; $("search").oninput = () => { clearTimeout(typing); typing = setTimeout(() => { limit = 50; loadList(); }, 250); };
+["status", "reason", "lang", "brand", "source"].forEach(k => $(k).onchange = () => { limit = 50; loadList(); });
+const quiet = f => () => document.hidden || f().catch(() => {});
+loadList(); setInterval(quiet(loadList), 5000); setInterval(quiet(loadChat), 3000);
+</script>
+</body>
+</html>

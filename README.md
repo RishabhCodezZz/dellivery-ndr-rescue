@@ -10,13 +10,13 @@ Chats with customers whose delivery failed, in English, Hinglish, Hindi or Tamil
 | `app/agent.py` | Follows Dellivery's rules and decides what happens next |
 | `app/replies.py` | Every sentence we can send, in four languages |
 | `app/db.py` | Stores chats and the timeline (Postgres, or a local file while developing) |
-| `app/main.py` | The website, the judges' test hooks and the reminder clock |
+| `app/main.py`, `app/pages/` | The website: customer chat, staff screen, judges' test hooks and the background clock |
 
 ## Run it
 
     pip install -r requirements.txt
     copy .env.example .env        # then fill in TMS_API_KEY and XAI_API_KEY
-    uvicorn app.main:app
+    uvicorn app.main:app          # customer demo at /, staff screen at /ops
 
 ## Test it
 
@@ -28,4 +28,5 @@ Chats with customers whose delivery failed, in English, Hinglish, Hindi or Tamil
 
 - Run one web worker: the TMS request counter and chat locks live in memory.
 - The TMS allows 30 requests a minute per key, so many customers saying yes at once wait their turn (up to about a minute).
-- STOP blocks the parcel. Blocking the customer's other parcels too is not built yet.
+- STOP blocks every parcel with that phone number in our own chats, but only the one parcel in the judges' tests, because all test parcels share a number.
+- On the very first read of old cases we don't check each parcel for an earlier STOP given to the desk; for new cases we do.

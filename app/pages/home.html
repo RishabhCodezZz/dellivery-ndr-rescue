@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dellivery NDR Rescue</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f5f5f5;color:#2d3142;font:16px/1.5 system-ui,"Nirmala UI",sans-serif}
+main{width:100%;max-width:440px}
+h1{font-size:28px;line-height:1.2;margin:0 0 8px}
+p{color:#4f5d75;margin:0 0 24px}
+label{display:block;font-weight:600;font-size:14px;margin:16px 0 6px}
+select,button{width:100%;min-height:48px;padding:0 14px;font:inherit;border-radius:8px}
+select{background:#fff;border:1px solid #9aa1b0;color:inherit}
+button{margin-top:24px;border:0;background:#bf4520;color:#fff;font-weight:600;cursor:pointer}
+button:hover{background:#a53a19}button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid #2e5aa8;outline-offset:2px}
+#problem{color:#a02c12;min-height:24px;margin:12px 0}
+a{color:#2e5aa8}
+</style>
+</head>
+<body>
+<main>
+  <h1>A delivery just failed. You are the customer.</h1>
+  <p>Pick what went wrong and we will message you, as we would a real customer.</p>
+  <form id="form">
+    <label for="reason">What went wrong?</label>
+    <select id="reason">
+      <option value="CUSTOMER_NOT_REACHABLE">I did not answer the phone</option>
+      <option value="ADDRESS_ISSUE">My address was wrong</option>
+      <option value="COD_NOT_READY">I had no cash ready</option>
+      <option value="FUTURE_DELIVERY_REQUESTED">I asked them to come later</option>
+      <option value="CUSTOMER_REFUSED">I refused the parcel</option>
+    </select>
+    <label for="language">Your language</label>
+    <select id="language">
+      <option value="hinglish">Hinglish</option><option value="en">English</option>
+      <option value="hi">हिन्दी</option><option value="ta">தமிழ்</option>
+    </select>
+    <button>Start chat</button>
+    <p id="problem" role="alert"></p>
+  </form>
+  <a href="/ops">Staff screen</a>
+</main>
+<script>
+const $ = id => document.getElementById(id), button = document.querySelector("button");
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  button.disabled = true; button.textContent = "Starting…"; $("problem").textContent = "";
+  try {
+    const r = await fetch("/api/demo", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({reason: $("reason").value, language: $("language").value})});
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail);
+    location.href = "/chat/" + data.conversation_id;
+  } catch (err) {
+    $("problem").textContent = err.message || "Something went wrong. Please try again.";
+    button.disabled = false; button.textContent = "Start chat";
+  }
+};
+addEventListener("pageshow", () => { button.disabled = false; button.textContent = "Start chat"; });
+</script>
+</body>
+</html>

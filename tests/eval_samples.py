@@ -26,7 +26,7 @@ def play(sample: dict, store: Store) -> tuple[list[str], list[tuple], float, lis
     ndr = {"awb": sample["conversation_id"], "brand": sample["brand"], "reason_code": sample["reason_code"], "attempt_no": 1,
            "courier_remark": "", "cod_amount": 499, "items": [{"name": "Kurta"}], "customer": {"name": "Kavya Sharma", "phone": "9000000000", "preferred_language": None},
            "address": {"line1": "108, Civil Lines", "city": sample["city"], "pincode": "400013"}}
-    conv, sent = agent.start(ndr)
+    conv, sent = agent.start(ndr, source="eval")
     replies = [sent]
     for turn in sample["customer_turns"]:
         replies.append(agent.receive(conv["id"], turn))
@@ -45,7 +45,7 @@ def play(sample: dict, store: Store) -> tuple[list[str], list[tuple], float, lis
     }.get(gold["action"], lambda: [])()
     if tms.writes != want:
         wrong.append(f"saved {tms.writes}, wanted {want}")
-    if gold["action"] == "no_reply" and (ticks != 1 or status != "staff"):
+    if gold["action"] == "no_reply" and (ticks != 1 or status != "no_reply"):
         wrong.append(f"{ticks} reminders, ended as {status}")
     if gold["action"] == "opt_out" and (status != "opted_out" or agent.receive(conv["id"], "hello?")):
         wrong.append("still talking after STOP")

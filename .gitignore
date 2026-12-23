@@ -5,3 +5,4 @@ __pycache__/
 *.db
 *.zip
 pilot-pack/extracted/ndr_events.jsonl
+.claude/

@@ -7,6 +7,7 @@ import os
 import random
 import threading
 import time
+import uuid
 from collections import defaultdict, deque
 
 import httpx
@@ -98,6 +99,14 @@ class Tms:
         if pincode not in _pincodes:
             _pincodes[pincode] = bool(self._call("GET", f"/v1/pincodes/{pincode}")["serviceable"])
         return _pincodes[pincode]
+
+    # setting up
+    def webhook(self, url: str):
+        self._call("POST", "/v1/webhooks", body={"url": url}, idem=f"webhook-{uuid.uuid4().hex}")
+
+    def new_test_case(self, reason: str, language: str) -> dict:
+        body = {"reason_code": reason, "language": language, "customer_name": "Demo Customer"}
+        return self._call("POST", "/v1/sandbox/ndr", body=body, idem=f"demo-{uuid.uuid4().hex}")
 
     # saving
     def write(self, awb: str, action: str, body: dict, idem: str) -> dict:

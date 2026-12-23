@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from app.agent import IST, REMIND_AFTER, Agent, pick_date
-from app.db import Store, connect, events
+from app.db import Store, connect, events, messages
 from tests.eval_samples import SAMPLES, play
 from tests.fake_tms import FakeTms
 
@@ -18,13 +18,13 @@ def no_grok(monkeypatch):
 
 
 class Chat:
-    def __init__(self, reason="CUSTOMER_NOT_REACHABLE", now=WED, lang="en", remark="", store=None, awb="DLV1"):
+    def __init__(self, reason="CUSTOMER_NOT_REACHABLE", now=WED, lang="en", remark="", store=None, awb="DLV1", source="pilot"):
         self.now, self.tms, self.store = now, FakeTms(now.date()), store or Store(connect("sqlite://"))
         self.agent = Agent(self.store, tms_for=lambda c: self.tms, clock=lambda: self.now)
         conv, self.first = self.agent.start({
             "awb": awb, "brand": "Plum", "reason_code": reason, "courier_remark": remark, "attempt_no": 1, "cod_amount": 499, "items": [{"name": "Kurta"}],
             "customer": {"name": "Kavya Sharma", "phone": "9167021521", "preferred_language": lang},
-            "address": {"line1": "108, Civil Lines", "city": "Mumbai", "pincode": "400013"}})
+            "address": {"line1": "108, Civil Lines", "city": "Mumbai", "pincode": "400013"}}, source)
         self.id = conv["id"]
 
     def say(self, *texts):
@@ -237,7 +237,8 @@ def test_a_new_chat_for_the_same_parcel_stays_silent_after_stop():
     c = Chat()
     c.say("STOP")
     assert Chat(store=c.store).first == []
-    assert Chat(store=c.store, awb="DLV2").first != []
+    assert Chat(store=c.store, awb="DLV2").first == []  # same phone number
+    assert Chat(store=c.store, awb="DLV3", source="eval").first != []  # test parcels all share one number
 
 
 def test_not_understood_twice_goes_to_staff():
@@ -271,7 +272,9 @@ def test_one_reminder_only():
     for _ in range(5):
         c.now += REMIND_AFTER + timedelta(minutes=1)
         sent += c.agent.tick(c.id)
-    assert len(sent) == 1 and c.status == "staff"
+    assert len(sent) == 1 and c.status == "no_reply"
+    c.say("tomorrow evening", "yes")  # a late reply still works
+    assert c.booked == [("24", "evening")] and c.status == "resolved"
 
 
 def test_alarm_clock_finds_silent_chats_and_unsaved_fixes():
@@ -292,6 +295,92 @@ def test_repeating_that_the_address_is_wrong_goes_to_staff():
     c = Chat("ADDRESS_ISSUE")
     c.say("address is wrong", "address is wrong")
     assert c.status == "staff"
+
+
+# ---------- staff and new cases ----------
+
+def test_agent_is_silent_while_a_person_is_chatting_but_stop_still_counts():
+    c = Chat()
+    assert c.agent.staff(c.id, "message", "hi") == "Take over the chat first."
+    c.agent.staff(c.id, "takeover")
+    c.agent.staff(c.id, "message", "Hello, this is Fatima")
+    assert c.say("tomorrow evening") == "" and not c.tms.writes
+    assert "not message you again" in c.say("STOP")
+    assert "STOP" in c.agent.staff(c.id, "message", "one more thing")
+    assert c.tms.writes == [("opt-out", {})]
+
+
+def test_staff_can_book_and_hand_back():
+    c = Chat()
+    c.agent.staff(c.id, "takeover")
+    assert "Sunday" in c.agent.staff(c.id, "book", day="2026-12-27", slot="morning")
+    assert c.agent.staff(c.id, "book", day="2026-12-24", slot="morning") is None
+    assert "already" in c.agent.staff(c.id, "book", day="2026-12-24", slot="morning")
+    assert c.status == "human" and c.booked == [("24", "morning")]
+    c.agent.staff(c.id, "release")
+    assert c.status == "resolved"
+    c.say("make it evening instead", "yes")
+    assert c.booked[-1] == ("24", "evening")
+
+
+class Feed:
+    def __init__(self, n):
+        self.rows, self.asked, self.stopped = [self.row(i) for i in range(n)], [], set()
+
+    def shipment(self, awb):
+        return {"opted_out": awb in self.stopped}
+
+    @staticmethod
+    def row(i, phone=None):
+        return {"ndr_id": f"N{i}", "awb": f"A{i}", "brand": "Plum", "reason_code": "CUSTOMER_NOT_REACHABLE", "attempt_no": 1, "items": [],
+                "customer": {"name": "X", "phone": phone or f"9{i:09}", "preferred_language": "en"}, "address": {"city": "Pune", "line1": "1", "pincode": "411021"}}
+
+    def ndr_page(self, page):
+        self.asked.append(page)
+        part = self.rows[(page - 1) * 50:page * 50]
+        return {"data": part, "total": len(self.rows), "next_page": page + 1 if page * 50 < len(self.rows) else None}
+
+
+def test_new_cases_are_found_once_and_cheaply():
+    c, feed = Chat(), Feed(120)
+    assert c.agent.poll(feed) == 120 and feed.asked == [1, 2, 3]
+    feed.rows.append(Feed.row(500))
+    assert c.agent.poll(feed) == 1 and feed.asked[3:] == [2, 3]
+    feed.rows = feed.rows[60:]  # many were closed
+    assert c.agent.poll(feed) == 0
+    feed.rows.append(Feed.row(501))
+    assert c.agent.poll(feed) == 1
+
+
+def test_stop_covers_the_customers_other_parcels():
+    c, feed = Chat(), Feed(0)
+    c.say("STOP")
+    feed.rows = [Feed.row(1, phone="9167021521")]
+    c.agent.poll(feed)
+    cid = c.store.by_ndr("N1")
+    assert c.store.get(cid)["status"] == "opted_out" and c.store.rows(messages, cid) == []
+
+
+def test_a_stop_given_to_the_desk_is_respected():
+    c, feed = Chat(), Feed(1)
+    c.agent.poll(feed)
+    feed.rows.append(Feed.row(7))
+    feed.stopped.add("A7")
+    c.agent.poll(feed)
+    assert c.store.get(c.store.by_ndr("N7"))["status"] == "opted_out"
+
+
+def test_numbers_for_the_staff_screen():
+    store = Store(connect("sqlite://"))
+    a, b, d = (Chat(store=store, awb=x) for x in ("A", "B", "C"))
+    a.now += timedelta(minutes=10)
+    a.say("tomorrow evening", "yes")
+    b.say("cancel it", "yes")
+    n = store.numbers("pilot")
+    assert (n["contacted"], n["replied"], n["resolved"], n["rescued"], n["rescued_pct"]) == (3, 2, 2, 1, 33.3)
+    assert n["median_minutes"] == 5
+    assert [r["awb"] for r in store.search(source="pilot", status="returned")] == ["B"]
+    assert len(store.search(source="", search="kavya")) == 3
 
 
 def test_all_300_samples_on_backup_rules():

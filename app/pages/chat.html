@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dellivery chat</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#d9dbd5;color:#1d2a26;font:16px/1.45 system-ui,"Nirmala UI",sans-serif}
+#phone{height:100dvh;max-width:520px;margin:auto;display:flex;flex-direction:column;background:#ece5dc}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#0b5c50;color:#fff}
+header i{width:40px;height:40px;flex:none;border-radius:50%;background:#fff;color:#0b5c50;display:grid;place-items:center;font:700 18px system-ui}
+header b{display:block;line-height:1.2}header small{color:#cfe6e1}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px;margin:0;list-style:none}
+#log li{max-width:84%;padding:8px 12px 6px;border-radius:10px;background:#fff;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 1px #0002}
+#log li.customer{align-self:flex-end;background:#d7f5c8}
+#log time{display:block;text-align:right;font-size:12px;color:#5d6b66;margin-top:2px}
+#log li b{display:block;font-size:13px;color:#0b5c50}
+#log li.typing{color:#5d6b66}
+#note{margin:0;padding:6px 16px;text-align:center;font-size:14px;color:#7a2413;min-height:0}
+#note:empty{display:none}
+form{display:flex;gap:8px;padding:10px 12px;background:#f4f1ec}
+input{flex:1;min-width:0;min-height:48px;padding:0 18px;border:1px solid #a9afa9;border-radius:24px;font:inherit;background:#fff;color:inherit}
+button{width:48px;height:48px;flex:none;border:0;border-radius:50%;background:#0b7a69;color:#fff;cursor:pointer;display:grid;place-items:center}
+button:hover{background:#096456}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #2e5aa8;outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="phone">
+  <header><i aria-hidden="true">D</i><div><b>Dellivery</b><small id="about">Delivery help</small></div></header>
+  <ul id="log" aria-live="polite" aria-label="Messages"></ul>
+  <p id="note" role="alert"></p>
+  <form id="form">
+    <input id="text" aria-label="Your message" placeholder="Type a message" maxlength="1000" autocomplete="off" autofocus>
+    <button aria-label="Send"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5v6.6L15 12 3 13.9z"/></svg></button>
+  </form>
+</div>
+<script>
+const $ = id => document.getElementById(id), url = "/api/chat/" + location.pathname.split("/").pop();
+let shown = "", sending = null;
+
+function bubble(m) {
+  const li = document.createElement("li");
+  li.className = m.sender;
+  if (m.sender === "staff") li.append(Object.assign(document.createElement("b"), {textContent: "Dellivery team"}));
+  li.append(m.text);
+  if (m.at) li.append(Object.assign(document.createElement("time"), {textContent: new Date(m.at).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}));
+  return li;
+}
+function draw(data) {
+  $("about").textContent = `About your ${data.brand} order`;
+  const list = sending ? [...data.messages, {sender: "customer", text: sending}, {sender: "agent typing", text: "typing…"}] : data.messages;
+  const now = JSON.stringify(list);
+  if (now === shown) return;
+  shown = now;
+  $("log").replaceChildren(...list.map(bubble));
+  $("log").scrollTop = $("log").scrollHeight;
+}
+let last = {brand: "", messages: []};
+async function load() {
+  if (sending) return;
+  const r = await fetch(url);
+  if (r.status === 404) { $("note").textContent = "This chat link is not valid."; $("text").disabled = true; return; }
+  if (r.ok && !sending) draw(last = await r.json());
+}
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || sending) return;
+  sending = text; $("text").value = ""; $("note").textContent = ""; draw(last);
+  try {
+    const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text})});
+    const data = await r.json();
+    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "");
+    sending = null; draw(last = data);
+  } catch (err) {
+    sending = null; draw(last); $("text").value = text;
+    $("note").textContent = err.message && !/fetch/i.test(err.message) ? err.message : "Not sent. Check your connection and try again.";
+  }
+};
+load(); setInterval(() => load().catch(() => {}), 3000);
+</script>
+</body>
+</html>

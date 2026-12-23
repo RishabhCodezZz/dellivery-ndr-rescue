@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from . import tms as tms_api
 from .db import Store, messages
 from .replies import say
-from .understand import WEEKDAYS, Meaning, understand
+from .understand import WEEKDAYS, Meaning, by_rules, clean, understand
 
 log = logging.getLogger("ndr")
 IST = timezone(timedelta(hours=5, minutes=30))  # India has no clock changes
@@ -59,17 +59,20 @@ class Agent:
         self.clock = clock or (lambda: datetime.now(IST))
         # ponytail: locks live in this process, so run one web worker; use database row locks to run more
         self._locks = defaultdict(threading.RLock)
+        self._starting = threading.Lock()
+        self._page, self._polls = 1, 0
 
     # ---------- entry points ----------
 
-    def start(self, ndr: dict, source: str = "pilot", tms_key: str = "") -> tuple[dict, list[str]]:
+    def start(self, ndr: dict, source: str = "pilot", tms_key: str = "", stopped: bool = False) -> tuple[dict, list[str]]:
         who = ndr.get("customer") or {}
         lang = who.get("preferred_language")
         if lang not in ("en", "hinglish", "hi", "ta"):
             lang = CITY_LANG.get((ndr.get("address") or {}).get("city"), "hi")
         state = {"lang": lang, "asked": OPENERS.get(ndr.get("reason_code"), "ask_when"), "pending": [], "draft": {},
                  "outbox": [], "booked": None, "done": [], "seq": 0, "confused": 0, "refused_pins": 0, "reminded": False}
-        blocked = self.store.opted_out(ndr["awb"])
+        # The TMS test tool gives every parcel the same phone number, so for the judges' chats only the parcel counts.
+        blocked = stopped or self.store.opted_out(ndr["awb"], (who.get("phone") or "") if source == "pilot" else "")
         conv = self.store.create(ndr, state, source, tms_key, self.clock())
         self._event(conv, "delivery_failed", f"{ndr.get('reason_code')}, attempt {ndr.get('attempt_no')}")
         if blocked:
@@ -84,10 +87,14 @@ class Agent:
         with self._locks[cid]:
             conv = self.store.get(cid)
             self.store.add_message(cid, "customer", text, self.clock())
-            if conv["status"] in ("opted_out", "human"):
-                self._event(conv, "message_received", "agent stays silent")
-                return []
             s, ndr = conv["state"], conv["ndr"]
+            wants_stop = conv["status"] == "human" and "opt_out" in by_rules(clean(text)).intents
+            if conv["status"] in ("opted_out", "human") and not wants_stop:
+                self._event(conv, "message_received", "agent stays silent")
+                self.store.save(conv, self.clock())
+                return []
+            if conv["status"] == "no_reply":
+                conv["status"] = "open"
             meaning, masked = understand(text, context=self._context(conv), expecting=EXPECTING.get(s["asked"]),
                                          name=(ndr.get("customer") or {}).get("name"))
             self._event(conv, "message_received", f"{'+'.join(sorted(meaning.intents))} (read by {meaning.source})", meaning.cost_usd)
@@ -110,7 +117,7 @@ class Agent:
             if self.clock() - sent < REMIND_AFTER:
                 return []
             if s["reminded"]:
-                conv["status"] = "staff"
+                conv["status"] = "no_reply"
                 self._event(conv, "handed_to_staff", "no reply after one reminder")
                 self.store.save(conv, self.clock())
                 return []
@@ -124,6 +131,73 @@ class Agent:
                 self.tick(cid)
             except Exception:  # one broken conversation must not stop the clock for the others
                 log.exception("tick failed for %s", cid)
+
+    # ---------- picking up new failed deliveries ----------
+
+    def contact(self, ndr: dict, demo: bool = False, stopped: bool = False) -> str:
+        """Start our own chat for a failed delivery, once. Returns the conversation id."""
+        if demo:  # every test parcel has the same phone number, so one demo STOP must not silence later demos
+            ndr = {**ndr, "customer": {**ndr["customer"], "phone": ""}}
+        with self._starting:
+            return self.store.by_ndr(ndr["ndr_id"]) or self.start(ndr, stopped=stopped)[0]["id"]
+
+    def poll(self, api: tms_api.Tms) -> int:
+        """Look for new failed deliveries. The TMS adds new ones to the last page, so after the first full
+        read we only ask for the last two: closing old cases can push a new one back a page.
+        Every 60th time we read everything again, in case something slipped through."""
+        found, self._polls = 0, self._polls + 1
+        self._page = 1 if self._polls % 60 == 0 else max(1, self._page - 1)
+        while True:
+            page = api.ndr_page(self._page)
+            if not page["data"] and self._page > 1:  # cases were closed and the list got shorter
+                self._page = max(1, min(self._page - 1, -(-page["total"] // 50)))
+                continue
+            for ndr in page["data"]:
+                if not self.store.by_ndr(ndr["ndr_id"]):
+                    # Someone may have told the desk to stop. The feed doesn't show that, so look at the parcel.
+                    # ponytail: skipped on the very first read, where 2,000 lookups would take over an hour
+                    self.contact(ndr, stopped=self._polls > 1 and api.shipment(ndr["awb"])["opted_out"])
+                    found += 1
+            if not page["next_page"]:
+                if found:
+                    log.info("%d new failed deliveries contacted", found)
+                return found
+            self._page = page["next_page"]
+
+    # ---------- staff ----------
+
+    def staff(self, cid: str, action: str, text: str = "", day: str = "", slot: str = "") -> str | None:
+        """What a person can do from the staff screen. Returns a problem in plain words, or None."""
+        with self._locks[cid]:
+            conv = self.store.get(cid)
+            s = conv["state"]
+            if conv["status"] == "opted_out":
+                return "This customer said STOP. We must not message them again."
+            if action == "takeover":
+                s.update(pending=[], draft={}, asked=None)
+                conv["status"] = "human"
+                self._event(conv, "staff_took_over", "")
+            elif conv["status"] != "human":
+                return "Take over the chat first."
+            elif action == "release":
+                s["asked"] = None if s["done"] else OPENERS.get(conv["ndr"].get("reason_code"), "ask_when")
+                conv["status"] = "returned" if "rto" in s["done"][-1:] else "resolved" if s["done"] else "open"
+                self._event(conv, "handed_back_to_agent", "")
+            elif action == "message":
+                self.store.add_message(cid, "staff", text, self.clock())
+                self._event(conv, "staff_message", "")
+            else:  # book or return
+                if s["outbox"]:
+                    return "An earlier save is still waiting for the TMS. Please try again in a minute."
+                if action == "book" and s["booked"] == {"date": day, "slot": slot}:
+                    return "That day and time is already booked."
+                self._queue(conv, *(("reattempt", {"date": day, "slot": slot}) if action == "book" else ("rto", {"reason": "Confirmed by staff"})))
+                if problem := self._flush(conv):
+                    self.store.save(conv, self.clock())
+                    return {None: "The TMS is not answering. We will keep trying.", "BAD_DATE": "Choose a day from today to 3 days ahead, not a Sunday."
+                            }.get(problem["code"], f"The TMS refused this: {problem['code']}")
+            self.store.save(conv, self.clock())
+            return None
 
     # ---------- deciding ----------
 
@@ -358,7 +432,9 @@ class Agent:
             detail = f"{job['body']['date']} {job['body']['slot']}" if job["action"] == "reattempt" else ""
             self._event(conv, {"reattempt": "reattempt_booked", "address": "address_updated", "payment-mode": "switched_to_online_payment",
                                "rto": "return_confirmed", "opt-out": "opted_out"}[job["action"]], detail)
-            if conv["status"] != "opted_out":
+            if job["action"] != "opt-out":
+                conv["resolved_at"] = conv["resolved_at"] or self.clock()
+            if conv["status"] not in ("opted_out", "human"):
                 conv["status"] = "returned" if job["action"] == "rto" else "resolved"
             self.store.save(conv, self.clock())
         return None
@@ -373,7 +449,7 @@ class Agent:
         saved = s["done"][had:]
         out = [self._say(conv, f"done_{j['action']}", **(j["body"] if j["action"] == "reattempt" else {})) for j in jobs if j["action"] in saved]
         if problem and problem["code"] is None:
-            conv["status"] = "staff"
+            conv["status"] = "staff" if conv["status"] != "human" else "human"
             return [*out, self._say(conv, "save_delayed")]
         if problem:
             s["outbox"] = []  # the rest was agreed as one package; ask again instead of saving half of it blindly
