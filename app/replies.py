@@ -14,9 +14,9 @@ T = {
         "ta": "வணக்கம், Dellivery இலிருந்து. உங்கள் {brand} ஆர்டரை ({item}) டெலிவரி செய்ய முடியவில்லை.",
     },
     "ask_when": {
-        "en": "When should we come? Please tell us the day (within 3 days, not Sunday) and the time: morning, afternoon or evening.",
-        "hinglish": "Hum kab aayein? Din (3 din ke andar, Sunday nahi) aur samay batayein: subah, dopahar ya shaam.",
-        "hi": "हम कब आएँ? कृपया दिन (3 दिन के अंदर, रविवार नहीं) और समय बताएँ: सुबह, दोपहर या शाम।",
+        "en": "When should we come? Please tell us the day (within 3 days, excluding Sunday) and the time: morning, afternoon or evening.",
+        "hinglish": "Hum kab aayein? Din (3 din ke andar, Sunday chhodkar) aur samay batayein: subah, dopahar ya shaam.",
+        "hi": "हम कब आएँ? कृपया दिन (3 दिन के अंदर, रविवार छोड़कर) और समय बताएँ: सुबह, दोपहर या शाम।",
         "ta": "நாங்கள் எப்போது வரலாம்? நாள் (3 நாட்களுக்குள், ஞாயிறு தவிர) மற்றும் நேரம் சொல்லுங்கள்: காலை, மதியம் அல்லது மாலை.",
     },
     "ask_address": {
