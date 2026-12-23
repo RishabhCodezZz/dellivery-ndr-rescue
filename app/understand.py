@@ -141,6 +141,8 @@ _ADDRESS_WORD = re.compile(
     r"\b(?:flat|house|h\.? ?no|door|plot|block|sector|sec|road|rd|street|st|nagar|colony|lane|gali|cross|main road|apartments?|apt|society"
     r"|floor|building|bldg|tower|phase|extension|extn|layout|vihar|enclave|chowk|bagh|puram|marg|ward|makaan|makan|near|landmark)\b"
     r"|मकान|फ्लैट|फ़्लैट|गली|नगर|कॉलोनी|रोड|सेक्टर|प्लॉट|मोहल्ला|வீடு|வீட்டு|தெரு|நகர்|சாலை|பிளாட்|கதவு", re.I)
+# Names of places, as opposed to words people use while complaining ("house number is missing")
+_PLACE = re.compile(r"\b(?:nagar|colony|road|street|gali|lane|society|apartments?|vihar|enclave|sector|layout|puram|chowk|marg)\b|नगर|कॉलोनी|गली|रोड|நகர்|தெரு|சாலை", re.I)
 _X = r"([^,;।]{2,60}?)"
 _END = r"(?=\s*(?:[,;।]|\.(?:\s|$)|$|\[PIN\]))"
 _LANDMARKS = [
@@ -175,6 +177,7 @@ def find_address(text: str, expecting: str | None = None) -> tuple[dict, str]:
             _PIN.search(sentence) or (has_pin and _BARE_PIN.search(sentence))
             or (numbered and _ADDRESS_WORD.search(sentence))
             or (_ADDRESS_WORD.search(sentence) and any(p.search(sentence) for p in _LANDMARKS) and (has_pin or expecting))
+            or (expecting and _PLACE.search(sentence))
             or (numbered and expecting in ("address", "line1") and not timing))
         if is_address:
             body.append(sentence)
@@ -391,8 +394,15 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     masked = hide(masked, name)
     rules = by_rules(masked)
     bare = clean(text)
-    simple = _ONLY_STOP.match(bare) or _ONLY_YES.match(bare) or masked == "[ADDRESS]"
+    if (not address and expecting in ("line1", "landmark") and len(bare) <= 80 and "?" not in bare
+            and rules.intents <= {"unclear", "address", "off_topic"} and len(bare.split()) <= 8):
+        address, masked = {expecting: bare.strip(" .")}, "[ADDRESS]"  # "SBI ATM", answering "which landmark?"
+        rules = by_rules(masked)
+    # A stop request found by the rules always counts, whatever Grok would say.
+    simple = "opt_out" in rules.intents or _ONLY_YES.match(bare) or masked == "[ADDRESS]"
     m = rules if simple else ask_grok(masked, context) or rules
+    if m.intents <= {"off_topic", "order_question", "abuse", "discount", "opt_out"}:
+        m.day = m.slot = None  # "who won today's match?" is not asking for delivery today
     m.lang = find_lang(bare) or (m.lang if m.source == "grok" and not simple else None)
     m.address = address
     if address:

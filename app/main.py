@@ -1,6 +1,8 @@
 """The website: receives messages and sends back replies."""
 import logging
 import os
+import threading
+from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 
@@ -16,8 +18,27 @@ from .tms import Tms, TmsRejected, TmsUnavailable  # noqa: E402
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-app = FastAPI(title="Dellivery NDR Rescue")
 agent = Agent(Store(connect()))
+
+
+@asynccontextmanager
+async def alarm_clock(_app):
+    """Every 20 seconds: retry unsaved fixes, send reminders, hand silent customers to staff."""
+    stop = threading.Event()
+
+    def run():
+        while not stop.wait(20):
+            try:
+                agent.tick_all()
+            except Exception:
+                logging.getLogger("ndr").exception("alarm clock")
+
+    threading.Thread(target=run, daemon=True).start()
+    yield
+    stop.set()
+
+
+app = FastAPI(title="Dellivery NDR Rescue", lifespan=alarm_clock)
 
 
 @app.get("/health")

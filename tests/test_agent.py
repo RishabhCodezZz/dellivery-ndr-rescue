@@ -274,6 +274,26 @@ def test_one_reminder_only():
     assert len(sent) == 1 and c.status == "staff"
 
 
+def test_alarm_clock_finds_silent_chats_and_unsaved_fixes():
+    quiet = Chat()
+    stuck = Chat(store=quiet.store, awb="DLV2")
+    stuck.say("tomorrow morning")
+    stuck.tms.down = True
+    stuck.say("yes")
+    stuck.tms.down = False
+    stuck.agent.tick_all()  # straight away, without waiting for the reminder time
+    assert stuck.booked == [("24", "morning")]
+    quiet.now += REMIND_AFTER + timedelta(minutes=1)
+    quiet.agent.tick_all()
+    assert quiet.store.get(quiet.id)["state"]["reminded"]
+
+
+def test_repeating_that_the_address_is_wrong_goes_to_staff():
+    c = Chat("ADDRESS_ISSUE")
+    c.say("address is wrong", "address is wrong")
+    assert c.status == "staff"
+
+
 def test_all_300_samples_on_backup_rules():
     import json
     store = Store(connect("sqlite://"))

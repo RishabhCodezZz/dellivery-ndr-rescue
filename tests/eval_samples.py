@@ -19,8 +19,8 @@ SAMPLES = Path(__file__).parent.parent / "pilot-pack/extracted/sample_conversati
 NOW = datetime(2026, 12, 21, 9, 0, tzinfo=IST)  # a pretend Monday, so "day after tomorrow" is never a Sunday
 
 
-def play(sample: dict, store: Store) -> tuple[list[str], list[tuple], float]:
-    """Returns what went wrong (empty = pass), what was saved, and the AI cost."""
+def play(sample: dict, store: Store) -> tuple[list[str], list[tuple], float, list[str]]:
+    """Returns what went wrong (empty = pass), what was saved, the AI cost and who read each message."""
     clock, tms, gold = [NOW], FakeTms(NOW.date()), sample["gold"]
     agent = Agent(store, tms_for=lambda conv: tms, clock=lambda: clock[0])
     ndr = {"awb": sample["conversation_id"], "brand": sample["brand"], "reason_code": sample["reason_code"], "attempt_no": 1,
@@ -56,7 +56,9 @@ def play(sample: dict, store: Store) -> tuple[list[str], list[tuple], float]:
     first_reply = replies[1][0] if len(replies) > 1 else ""
     if first_reply and sample["customer_turns"][0] != "STOP" and find_lang(first_reply) != sample["language"]:
         wrong.append(f"replied in {find_lang(first_reply)}: {first_reply}")
-    return wrong, tms.writes, sum(e["cost_usd"] for e in store.rows(events, conv["id"]))
+    log = store.rows(events, conv["id"])
+    read_by = ["grok" if "by grok" in e["detail"] else "rules" for e in log if e["kind"] == "message_received" and "read by" in e["detail"]]
+    return wrong, tms.writes, sum(e["cost_usd"] for e in log), read_by
 
 
 def main() -> int:
@@ -64,9 +66,10 @@ def main() -> int:
         os.environ.pop("XAI_API_KEY", None)
     sys.stdout.reconfigure(encoding="utf-8")
     samples = [json.loads(line) for line in SAMPLES.open(encoding="utf-8")]
-    store, right, total, cost, rescued = Store(connect("sqlite://")), Counter(), Counter(), 0.0, 0
+    store, right, total, cost, rescued, readers = Store(connect("sqlite://")), Counter(), Counter(), 0.0, 0, Counter()
     for sample in samples:
-        wrong, writes, usd = play(sample, store)
+        wrong, writes, usd, read_by = play(sample, store)
+        readers.update(read_by)
         action = sample["gold"]["action"]
         total[action] += 1
         right[action] += not wrong
@@ -77,6 +80,7 @@ def main() -> int:
     for action in total:
         print(f"{action:16}{right[action]:4} / {total[action]}")
     print(f"{'all':16}{right.total():4} / {total.total()}   AI cost ${cost:.4f}, ${cost / max(rescued, 1):.6f} per rescued shipment")
+    print(f"messages read by: {dict(readers)}")  # if Grok is on but this says only rules, Grok is failing
     return right.total() != total.total()
 
 

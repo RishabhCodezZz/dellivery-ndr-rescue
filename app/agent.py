@@ -93,7 +93,7 @@ class Agent:
             self._event(conv, "message_received", f"{'+'.join(sorted(meaning.intents))} (read by {meaning.source})", meaning.cost_usd)
             log.info("conversation %s: %s", cid, masked)
             s["lang"] = meaning.lang or s["lang"]
-            return self._send(conv, self._decide(conv, meaning, masked))
+            return self._send(conv, self._decide(conv, meaning))
 
     def tick(self, cid: str) -> list[str]:
         """Called by the alarm clock: retry unsaved work, remind once, then hand over to staff."""
@@ -118,9 +118,16 @@ class Agent:
             self._event(conv, "reminder_sent", "")
             return self._send(conv, [f"{self._say(conv, 'reminder')} {self._question(conv)}"])
 
+    def tick_all(self):
+        for cid in self.store.due(self.clock() - REMIND_AFTER):
+            try:
+                self.tick(cid)
+            except Exception:  # one broken conversation must not stop the clock for the others
+                log.exception("tick failed for %s", cid)
+
     # ---------- deciding ----------
 
-    def _decide(self, conv: dict, m: Meaning, masked: str) -> list[str]:
+    def _decide(self, conv: dict, m: Meaning) -> list[str]:
         s, wants = conv["state"], set(m.intents)
         if "opt_out" in wants:
             s.update(pending=[], draft={}, asked=None)
@@ -129,9 +136,6 @@ class Agent:
             self._flush(conv)
             return [self._say(conv, "done_opt-out")]
 
-        if wants == {"unclear"} and s["asked"] in ("ask_landmark", "ask_line1") and "[" not in masked and len(masked) <= 80:
-            m.address[EXPECTING[s["asked"]]] = masked.strip(" .")  # "SBI ATM" as an answer to "which landmark?"
-            wants = {"address"}
         fixing = bool(wants & {"reschedule", "address", "prepaid", "return", "pay_cash"} or m.day or m.slot or m.address)
 
         if "abuse" in wants and not fixing:
@@ -176,7 +180,12 @@ class Agent:
         """Add what they told us to what we already know, then ask for what is missing or for one yes."""
         s, ndr = conv["state"], conv["ndr"]
         d, before = s["draft"], s["pending"]
-        s["confused"] = 0
+        if wants <= {"address", "no"} and "address" in wants and not m.address and s["asked"] in EXPECTING:  # "my address is wrong", again and again
+            s["confused"] += 1
+            if s["confused"] == 2:
+                return [self._to_staff(conv, "address not given")]
+        else:
+            s["confused"] = 0
         if "prepaid" in wants and "payment-mode" not in s["done"]:
             d["prepaid"] = True
         if "pay_cash" in wants:

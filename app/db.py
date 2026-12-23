@@ -93,9 +93,12 @@ class Store:
         with self.engine.begin() as c:
             return [dict(r) for r in c.execute(sa.select(table).where(table.c.conversation_id == cid).order_by(table.c.id)).mappings()]
 
-    def ids(self, *statuses: str) -> list[str]:
-        with self.engine.begin() as c:
-            return list(c.execute(sa.select(conversations.c.id).where(conversations.c.status.in_(statuses))).scalars())
+    def due(self, quiet_since: datetime) -> list[str]:
+        """Conversations with an unsaved fix, or open ones where nothing has happened for a while."""
+        c = conversations.c
+        with self.engine.begin() as db:
+            return list(db.execute(sa.select(c.id).where(sa.or_(
+                c.state.not_like('%"outbox": []%'), sa.and_(c.status == "open", c.updated_at <= quiet_since)))).scalars())
 
     def opted_out(self, awb: str) -> bool:
         with self.engine.begin() as c:

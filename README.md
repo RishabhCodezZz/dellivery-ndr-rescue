@@ -1,0 +1,31 @@
+# Dellivery NDR Rescue
+
+Chats with customers whose delivery failed, in English, Hinglish, Hindi or Tamil, and saves the fix in Dellivery's TMS.
+**The AI only reads what the customer means. Our code decides, asks for one yes, and saves.**
+
+| File | Job |
+|---|---|
+| `app/tms.py` | Talks to the TMS: retries, 30-a-minute limit, one unique number per save |
+| `app/understand.py` | Hides private details, then works out the meaning (Grok, with backup rules) |
+| `app/agent.py` | Follows Dellivery's rules and decides what happens next |
+| `app/replies.py` | Every sentence we can send, in four languages |
+| `app/db.py` | Stores chats and the timeline (Postgres, or a local file while developing) |
+| `app/main.py` | The website, the judges' test hooks and the reminder clock |
+
+## Run it
+
+    pip install -r requirements.txt
+    copy .env.example .env        # then fill in TMS_API_KEY and XAI_API_KEY
+    uvicorn app.main:app
+
+## Test it
+
+    pytest                                # edge cases, privacy, TMS failures
+    python -m tests.eval_samples          # the 300 sample chats with Grok
+    python -m tests.eval_samples --rules  # the same with backup rules only
+
+## Known limits
+
+- Run one web worker: the TMS request counter and chat locks live in memory.
+- The TMS allows 30 requests a minute per key, so many customers saying yes at once wait their turn (up to about a minute).
+- STOP blocks the parcel. Blocking the customer's other parcels too is not built yet.

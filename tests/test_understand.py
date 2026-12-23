@@ -95,6 +95,9 @@ def test_private_details_never_reach_grok(monkeypatch):
                  "Kavya here. Flat 302, Shanti Apartments, near SBI ATM, 400021. Come tomorrow evening",
                  "+91-9876543210 pe call karo"):
         u.understand(text, name="Kavya Sharma")
+    u.understand("SBI ATM", expecting="landmark")
+    u.understand("Shanti Apartments", expecting="line1")
+    u.understand("we live in Shanti Nagar", expecting="address")
     assert len(sent) == 3
     for secret in ("Kavya", "98765", "43210", "a@b.com", "302", "Shanti", "SBI", "400021"):
         assert not any(secret in s for s in sent), secret
@@ -115,3 +118,10 @@ def test_grok_reply_is_read_and_priced(monkeypatch):
     m = u.ask_grok("x", "", Http)
     assert (m.day, m.slot, m.lang, m.source) == ("date:25", "evening", "hinglish", "grok")
     assert m.cost_usd == pytest.approx(0.0015)
+
+
+def test_stop_wins_over_grok_and_off_topic_has_no_day(monkeypatch):
+    monkeypatch.setattr(u, "ask_grok", lambda *a: u.Meaning({"abuse"}, source="grok"))
+    assert u.understand("mujhe message mat karo")[0].intents == {"opt_out"}
+    monkeypatch.setattr(u, "ask_grok", lambda *a: u.Meaning({"off_topic"}, day="today", source="grok"))
+    assert u.understand("Aaj match kaun jeeta?")[0].day is None
