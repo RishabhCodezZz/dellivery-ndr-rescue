@@ -34,6 +34,7 @@ class Meaning:
     slot: str | None = None  # one of SLOTS, or "any"
     lang: str | None = None  # None = the message gives no clue
     address: dict = field(default_factory=dict)  # line1, landmark, pincode: whichever were found
+    exact_hour: bool = False  # said "3 baje", which we cannot promise
     source: str = "rules"
     cost_usd: float = 0.0
 
@@ -348,7 +349,7 @@ return: does not want the parcel, wants to cancel, says keep it, or never ordere
 discount: asks for a lower price, discount, refund, free delivery or compensation, even as a condition
 opt_out: asks us to stop MESSAGING them or remove their number ("stop bhejna band karo", "मैसेज मत करो")
 abuse: insults or anger with no request. "stop wasting my time", "परेशान मत करो", "baar baar message kyun" are abuse, NOT opt_out
-off_topic: nothing to do with the delivery. order_question: asks what the order is, who we are, or the amount
+off_topic: nothing to do with the delivery. order_question: asks what the order is, who we are, the amount, or about what is already booked or said ("time?", "kab aaoge?", "what did you say?")
 human: wants a person or a phone call. wrong_number: says we have the wrong person
 yes / no: a plain answer to our last question. If they change something instead ("yes but morning", "make it later"), add that intent; do not say only yes
 unclear: none of these
@@ -358,7 +359,7 @@ slot: morning = before 12, afternoon/lunch = 12 to 4, evening/saayangalam = afte
 language: en, hi (Hindi script), hinglish (Hindi in English letters), ta (Tamil in any letters)."""
 
 # In order of use: model, how much it may "think", dollars per million tokens in and out.
-# On 16 hard messages kept aside (tests/eval_hard.py) they got 16, 15 and 14 right. The word rules got 2.
+# On 16 hard messages kept aside (tests/eval_hard.py) all three get 16 right. The word rules get 2.
 # Qwen is a "preview" model that Groq may withdraw at short notice; the next one would then take over by itself.
 _MODELS = {
     "qwen/qwen3.8-27b": ("none", 0.80, 4.00),
@@ -463,7 +464,8 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     m = rules if simple else ask_ai(masked, context) or rules
     if m.intents <= {"off_topic", "order_question", "abuse", "discount", "opt_out"}:
         m.day = m.slot = None  # "who won today's match?" is not asking for delivery today
-    m.lang = find_lang(bare) or (m.lang if m.source == "ai" else None)
+    m.lang = find_lang(bare) or (m.lang if m.source == "ai" and len(bare.split()) > 1 else None)  # one word such as "time?" is no reason to switch
+    m.exact_hour = bool(m.slot and _HOUR.search(bare))
     m.address = address
     if address:
         m.intents = (m.intents - {"unclear", "no"}) | {"address"}

@@ -5,6 +5,7 @@ import pytest
 
 from app.agent import IST, REMIND_AFTER, Agent, pick_date
 from app.db import Store, connect, events, messages
+from app.understand import Meaning
 from tests.eval_samples import SAMPLES, play
 from tests.fake_tms import FakeTms
 
@@ -106,6 +107,49 @@ def test_change_after_booking_and_back_again():
     c = Chat()
     c.say("tomorrow morning", "yes", "make it evening instead", "yes", "sorry, tomorrow morning", "yes")
     assert c.booked == [("24", "morning"), ("24", "evening"), ("24", "morning")]
+
+
+@pytest.mark.parametrize("meaning", [{"reschedule"}, {"order_question"}, {"discount"}, {"off_topic"}, {"unclear"}, {"pay_cash"}])
+def test_questions_after_booking_get_the_booking(monkeypatch, meaning):
+    c = Chat()
+    c.say("tomorrow afternoon", "yes")
+    monkeypatch.setattr("app.agent.understand", lambda text, **k: (Meaning(set(meaning)), text))
+    for _ in range(1 if meaning == {"unclear"} else 2):
+        out = c.say("time?")
+        if meaning == {"order_question"}:
+            assert out.startswith("Your delivery is booked")
+        assert "booked for Thursday, 24 December, afternoon" in out and "When should we come" not in out
+    monkeypatch.undo()
+    assert "24 December, evening" in c.say("evening")  # and changing it still works
+    c.say("yes")
+    assert c.booked == [("24", "afternoon"), ("24", "evening")]
+
+
+def test_an_exact_hour_is_not_promised():
+    c = Chat()
+    assert "cannot promise an exact hour" in c.say("tomorrow 3 pm")
+    assert "exact hour" not in Chat().say("tomorrow afternoon")
+
+
+def test_one_word_does_not_switch_the_language(monkeypatch):
+    c = Chat(lang="hinglish")
+    monkeypatch.setattr("app.understand.ask_ai", lambda *a: Meaning({"order_question"}, lang="en", source="ai"))
+    assert "Hum kab aayein" in c.say("time?")
+
+
+def test_missing_house_number_is_explained_then_goes_to_staff():
+    c = Chat("ADDRESS_ISSUE")
+    c.say("sansanati gali, 500037")
+    assert "could not find a house or flat number" in c.say("sansanati gali , begha zameen")
+    c.say("sansanati gali")
+    assert c.status == "staff"
+
+
+def test_return_after_a_new_booking_is_not_ignored():
+    c = Chat("CUSTOMER_REFUSED")
+    c.say("return it", "yes", "sorry, bring it tomorrow evening", "yes")
+    assert c.booked == [("24", "evening")]
+    assert "return this parcel" in c.say("no, return it")
 
 
 def test_plain_no_asks_what_to_change():

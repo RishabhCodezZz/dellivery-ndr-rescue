@@ -232,7 +232,7 @@ class Agent:
         if "return" in wants:
             if m.day or m.slot:  # "return it, or come tomorrow": do not guess
                 return self._ask(conv, "new_day_or_return", first)
-            if "rto" in s["done"]:
+            if "rto" in s["done"] and not s["booked"]:
                 return [self._say(conv, "all_set")]
             if [p["action"] for p in s["pending"]] == ["rto"] and "no" not in wants:
                 return self._yes(conv, first)  # "yes, take it back", or simply insisting
@@ -243,8 +243,10 @@ class Agent:
             return self._yes(conv, first)
         if "no" in wants:
             return self._no(conv, first)
-        if "discount" in wants and not s["pending"]:
+        if "discount" in wants and not s["pending"] and not s["booked"]:
             return self._ask(conv, "new_day_or_return", first)
+        if wants == {"order_question"} and s["done"] and not s["pending"]:
+            return [f"{self._question(conv)} {first[0]}"]  # "time?" after booking: the booking comes first
         if first:
             return [" ".join([*first, self._question(conv)])]
         s["confused"] += 1
@@ -282,6 +284,8 @@ class Agent:
                 d["date"] = when.isoformat()
             if why:
                 first.append(self._say(conv, why))
+            if m.exact_hour:
+                first.append(self._say(conv, "no_exact_hour"))
 
         if "address" in wants or m.address:
             a = d.setdefault("address", {})
@@ -313,6 +317,9 @@ class Agent:
             return self._confirm(conv, actions, first)
         if d.get("date"):
             return self._ask(conv, "ask_slot", first)
+        if s["booked"]:  # "time?" after booking: tell them what is booked instead of starting again
+            s.update(pending=[], asked=None)
+            return [" ".join([*first, self._question(conv)])]
         return self._ask(conv, "ask_when", first)
 
     def _check_address(self, conv: dict, a: dict, first: list[str]) -> list[str] | None:
@@ -333,6 +340,11 @@ class Agent:
         missing = [q for q, ok in (("ask_line1", has_number), ("ask_landmark", a.get("landmark")), ("ask_pincode", pin)) if not ok]
         if len(missing) == 3:
             return self._ask(conv, "ask_address", first)
+        if missing[:1] == ["ask_line1"] == [s["asked"]]:  # they answered, but still without a house number
+            s["no_number"] = s.get("no_number", 0) + 1
+            if s["no_number"] == 2:
+                return [self._to_staff(conv, "no house number")]
+            first.append(self._say(conv, "no_number"))
         return self._ask(conv, missing[0], first) if missing else None
 
     def _unserved(self, conv: dict, a: dict) -> str:
@@ -391,8 +403,11 @@ class Agent:
         s = conv["state"]
         if s["pending"]:
             return " ".join([*(self._say(conv, f"item_{p['action']}", **p["body"]) for p in s["pending"]), self._say(conv, "is_this_right")])
-        key = s["asked"] if s["asked"] not in (None, "confirm") else "all_set" if s["done"] else "ask_when"
-        return self._say(conv, key, **({"date": s["draft"]["date"]} if key == "ask_slot" else {}))
+        if s["asked"] not in (None, "confirm"):
+            return self._say(conv, s["asked"], **({"date": s["draft"]["date"]} if s["asked"] == "ask_slot" else {}))
+        if s["booked"]:
+            return self._say(conv, "booked", **s["booked"])
+        return self._say(conv, "done_rto" if s["done"][-1:] == ["rto"] else "all_set" if s["done"] else "ask_when")
 
     def _to_staff(self, conv: dict, why: str) -> str:
         conv["status"] = "staff"
@@ -483,7 +498,8 @@ class Agent:
         s = conv["state"]
         waiting = [f"{p['action']} {p['body'].get('date', '')} {p['body'].get('slot', '')}".strip() for p in s["pending"]]
         return (f"delivery failed because {conv['ndr'].get('reason_code')}; today is {self.clock():%A %d %B}; our last question: "
-                + (f"please confirm {', '.join(waiting)}, yes or no?" if waiting else str(s["asked"] or "none, everything is saved")))
+                + (f"please confirm {', '.join(waiting)}, yes or no?" if waiting else str(s["asked"] or "none, everything is saved"))
+                + (f"; already booked: {s['booked']['date']} {s['booked']['slot']}" if s["booked"] else ""))
 
     def _event(self, conv: dict, kind: str, detail: str, cost_usd: float = 0.0):
         self.store.add_event(conv, kind, detail, self.clock(), cost_usd)

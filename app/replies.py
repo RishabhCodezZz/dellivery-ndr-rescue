@@ -50,6 +50,12 @@ T = {
         "hi": "कृपया अपना मकान या फ्लैट नंबर और गली/इलाके का नाम भेजें।",
         "ta": "உங்கள் வீடு அல்லது பிளாட் எண்ணையும் தெரு/பகுதியின் பெயரையும் அனுப்புங்கள்.",
     },
+    "no_number": {
+        "en": "I could not find a house or flat number in your message. The courier needs it to reach you.",
+        "hinglish": "Aapke message mein ghar ya flat number nahi mila. Courier ko pahunchne ke liye woh chahiye.",
+        "hi": "आपके मैसेज में मकान या फ्लैट नंबर नहीं मिला। कूरियर को पहुँचने के लिए वह चाहिए।",
+        "ta": "உங்கள் செய்தியில் வீடு அல்லது பிளாட் எண் இல்லை. கூரியர் வந்து சேர அது தேவை.",
+    },
     "ask_landmark": {
         "en": "Please send a landmark near your home, such as a shop, school or temple.",
         "hinglish": "Ghar ke paas ka ek landmark batayein, jaise dukaan, school ya mandir.",
@@ -118,6 +124,12 @@ T = {
         "hi": "हम आज से 3 दिन आगे तक ही बुक कर सकते हैं। सबसे पास का दिन यह है:",
         "ta": "இன்றிலிருந்து 3 நாட்கள் வரை மட்டுமே பதிவு செய்ய முடியும். அருகிலுள்ள நாள் இது:",
     },
+    "no_exact_hour": {
+        "en": "We cannot promise an exact hour, only morning, afternoon or evening.",
+        "hinglish": "Hum pakka ghanta nahi de sakte, sirf subah, dopahar ya shaam.",
+        "hi": "हम पक्का घंटा नहीं दे सकते, सिर्फ़ सुबह, दोपहर या शाम।",
+        "ta": "சரியான மணி நேரத்தை உறுதியளிக்க முடியாது, காலை, மதியம் அல்லது மாலை மட்டுமே.",
+    },
     "too_late_today": {
         "en": "That time has already passed today. The next one we can offer is:",
         "hinglish": "Aaj woh samay nikal chuka hai. Agla samay yeh hai:",
@@ -166,6 +178,12 @@ T = {
         "hinglish": "Sab kuch pehle se save hai. Dhanyavaad!",
         "hi": "सब कुछ पहले से सेव है। धन्यवाद!",
         "ta": "எல்லாம் ஏற்கனவே சேமிக்கப்பட்டுள்ளது. நன்றி!",
+    },
+    "booked": {
+        "en": "Your delivery is booked for {day}, {slot}. We cannot give an exact hour. To change it, just send a new day or time.",
+        "hinglish": "Aapki delivery {day}, {slot} ke liye book hai. Hum pakka ghanta nahi bata sakte. Badalna ho toh naya din ya samay bhejein.",
+        "hi": "आपकी डिलीवरी {day}, {slot} के लिए बुक है। हम पक्का घंटा नहीं बता सकते। बदलना हो तो नया दिन या समय भेजें।",
+        "ta": "உங்கள் டெலிவரி {day}, {slot} க்கு பதிவாகியுள்ளது. சரியான மணி நேரத்தைச் சொல்ல முடியாது. மாற்ற வேண்டுமென்றால் புதிய நாள் அல்லது நேரத்தை அனுப்புங்கள்.",
     },
     # other directions
     "no_discount": {
