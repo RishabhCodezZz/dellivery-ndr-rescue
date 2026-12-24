@@ -343,3 +343,9 @@ def test_health_names_missing_settings_but_never_shows_them(web, monkeypatch):  
 def test_a_mistyped_judge_key_is_refused_at_once(web):  # noqa: F811
     ask = lambda key: web.post("/api/eval/conversations", json={"awb": "DLV1", "tms_api_key": key}).status_code  # noqa: E731
     assert ask("caf\u00e9") == ask("two words") == 422 and ask(" good-key\n") == 200
+
+
+def test_a_database_address_copied_with_a_tab_or_space_still_works(monkeypatch):
+    """The first try on Vercel failed on this: a tab came along when the address was copied."""
+    monkeypatch.setenv("DATABASE_URL", " sqlite://\t\n")
+    connect().dispose()

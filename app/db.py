@@ -72,7 +72,7 @@ def _lock_number(name: str) -> int:
 
 
 def connect(url: str | None = None) -> sa.Engine:
-    url = url or os.getenv("DATABASE_URL") or ""
+    url = (url or os.getenv("DATABASE_URL") or "").strip()  # a copied address may bring a space or tab along
     if not url and os.getenv("VERCEL"):  # a local file would vanish there, and every chat with it
         raise RuntimeError("Set DATABASE_URL to the Postgres address")
     url = url or "sqlite:///ndr.db"
