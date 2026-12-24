@@ -84,7 +84,7 @@ def connect(url: str | None = None) -> sa.Engine:
             extra["poolclass"] = sa.StaticPool
     else:
         extra["connect_args"] = {"prepare_threshold": None}  # hosted databases share connections, which breaks prepared statements
-    engine = sa.create_engine(url, pool_pre_ping=True, **extra)
+    engine = sa.create_engine(url, pool_pre_ping=True, hide_parameters=True, **extra)  # an error must not write a phone number to the log
     with engine.begin() as c:
         if engine.dialect.name == "postgresql":  # two copies starting together must not both create the tables
             c.execute(sa.select(sa.func.pg_advisory_xact_lock(_lock_number("tables"))))
@@ -97,7 +97,7 @@ class Store:
         self.engine = engine
         self._here = defaultdict(threading.Lock)
         # Locks keep a connection busy while they are held, so they get their own: else waiting chats could use up all of them
-        self._lock_engine = sa.create_engine(engine.url, pool_pre_ping=True, max_overflow=40, connect_args={"prepare_threshold": None}
+        self._lock_engine = sa.create_engine(engine.url, pool_pre_ping=True, hide_parameters=True, max_overflow=40, connect_args={"prepare_threshold": None}
                                              ) if engine.dialect.name == "postgresql" else None
 
     # ---------- shared by all copies of the site ----------
@@ -150,9 +150,9 @@ class Store:
             if not db.execute(facts.update().where(facts.c.name == name).values(value=value)).rowcount:
                 db.execute(facts.insert().values(name=name, value=value))
 
-    def create(self, ndr: dict, state: dict, source: str, tms_key: str, at: datetime) -> dict:
+    def create(self, ndr: dict, state: dict, source: str, tms_key: str, at: datetime, status: str = "open") -> dict:
         who = ndr.get("customer") or {}
-        row = {"id": uuid.uuid4().hex, "awb": ndr["awb"], "source": source, "tms_key": tms_key, "status": "open",
+        row = {"id": uuid.uuid4().hex, "awb": ndr["awb"], "source": source, "tms_key": tms_key, "status": status,
                "ndr_id": ndr.get("ndr_id") or "", "phone": who.get("phone") or "", "customer": who.get("name") or "",
                "brand": ndr.get("brand") or "", "reason": ndr.get("reason_code") or "", "lang": state["lang"], "resolved_at": None,
                "ndr": json.dumps(ndr), "state": json.dumps(state), "created_at": at, "updated_at": at}
@@ -199,11 +199,11 @@ class Store:
         with self.engine.begin() as db:
             return db.execute(sa.select(c.id).where(same, c.status == "opted_out")).first() is not None
 
-    def older(self, conv: dict) -> list[str]:
-        """Our earlier chats about the same parcel that were not stopped."""
+    def older(self, awb: str) -> list[str]:
+        """Our own chats about this parcel so far that were not stopped."""
         c = conversations.c
         with self.engine.begin() as db:
-            return list(db.execute(sa.select(c.id).where(c.awb == conv["awb"], c.source == conv["source"], c.id != conv["id"], c.status != "opted_out")).scalars())
+            return list(db.execute(sa.select(c.id).where(c.awb == awb, c.source == "pilot", c.status != "opted_out")).scalars())
 
     def by_ndr(self, ndr_id: str) -> str | None:
         c = conversations.c

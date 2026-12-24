@@ -7,7 +7,7 @@ import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date as Day, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -275,7 +275,7 @@ ops = APIRouter(dependencies=[Depends(staff_only)])
 class StaffAction(BaseModel):
     action: Literal["takeover", "release", "message", "book", "return"]
     text: str = Field("", max_length=1000)
-    date: str = Field("", pattern=r"^(\d{4}-\d\d-\d\d)?$")
+    date: Day | None = None
     slot: Literal["", "morning", "afternoon", "evening"] = ""
 
 
@@ -306,7 +306,7 @@ def ops_act(cid: str, body: StaffAction):
     _conversation(cid)
     if body.action == "message" and not body.text.strip() or body.action == "book" and not (body.date and body.slot):
         raise HTTPException(422, "Something is missing.")
-    if problem := agent.staff(cid, body.action, text=body.text.strip(), day=body.date, slot=body.slot):
+    if problem := agent.staff(cid, body.action, text=body.text.strip(), day=body.date.isoformat() if body.date else "", slot=body.slot):
         raise HTTPException(409, problem)
     return ops_read(cid)
 

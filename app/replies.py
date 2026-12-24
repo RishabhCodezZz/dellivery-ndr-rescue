@@ -93,6 +93,12 @@ T = {
         "hi": "नया पता: {line1}, लैंडमार्क {landmark}, {city} {pincode}।",
         "ta": "புதிய முகவரி: {line1}, அடையாளம் {landmark}, {city} {pincode}.",
     },
+    "same_street": {
+        "en": "same house and street as on your order",
+        "hinglish": "ghar aur gali wahi jo order mein hai",
+        "hi": "मकान और गली वही जो ऑर्डर में है",
+        "ta": "வீடும் தெருவும் உங்கள் ஆர்டரில் உள்ளதே",
+    },
     "item_payment-mode": {
         "en": "Switch this order from cash to online payment.",
         "hinglish": "Is order ko cash se online payment mein badalna hai.",

@@ -67,25 +67,28 @@ class Agent:
             lang = CITY_LANG.get((ndr.get("address") or {}).get("city"), "hi")
         state = {"lang": lang, "asked": OPENERS.get(ndr.get("reason_code"), "ask_when"), "pending": [], "draft": {},
                  "outbox": [], "booked": None, "done": [], "seq": 0, "confused": 0, "refused_pins": 0, "reminded": False}
+        if source == "pilot":
+            for old in self.store.older(ndr["awb"]):
+                self._replace(old)
+        # Looked up after closing the older chats: a STOP may have come in meanwhile.
         # The TMS test tool gives every parcel the same phone number, so for the judges' chats only the parcel counts.
         blocked = stopped or self.store.opted_out(ndr["awb"], (who.get("phone") or "") if source == "pilot" else "")
-        conv = self.store.create(ndr, state, source, tms_key, self.clock())
+        conv = self.store.create(ndr, state, source, tms_key, self.clock(), "opted_out" if blocked else "open")
         self._event(conv, "delivery_failed", f"{ndr.get('reason_code')}, attempt {ndr.get('attempt_no')}")
         if blocked:
-            conv["status"] = "opted_out"
             self._event(conv, "not_contacted", "customer opted out earlier")
-            self.store.save(conv, self.clock())
             return conv, []
-        if source == "pilot":
-            for old in self.store.older(conv):
-                self._replace(old)
-        first = f"{self._say(conv, 'hello')} {self._say(conv, state['asked'])}"
-        return conv, self._send(conv, [first])
+        return conv, self._open(conv)
+
+    def _open(self, conv: dict) -> list[str]:
+        return self._send(conv, [f"{self._say(conv, 'hello')} {self._question(conv)}"])
 
     def _replace(self, cid: str):
         """The parcel failed again and has a new chat. The old one must not book, remind or count as rescued any more."""
         with self.store.lock(cid):
             conv = self.store.get(cid)
+            if conv["status"] == "opted_out":
+                return
             conv["state"].update(replaced=True, pending=[], draft={}, outbox=[], asked=None, booked=None)
             conv["status"] = "closed"
             self._event(conv, "closed", "the parcel failed again, there is a newer chat")
@@ -146,7 +149,13 @@ class Agent:
                     return []
                 return self._send(conv, news)
             last = (self.store.rows(messages, cid) or [{}])[-1]
-            if conv["status"] != "open" or last.get("sender") != "agent":
+            if conv["status"] != "open":
+                return []
+            if not last:  # the site was stopped just before our first message
+                return self._open(conv)
+            if last["sender"] != "agent":  # or before we could answer
+                self._to_staff(conv, "our reply did not go out")
+                self.store.save(conv, self.clock())
                 return []
             sent = last["at"] if last["at"].tzinfo else last["at"].replace(tzinfo=IST)
             if self.clock() - sent < REMIND_AFTER:
@@ -234,6 +243,7 @@ class Agent:
             elif action == "release":
                 finished = "returned" if s["done"][-1:] == ["rto"] else "resolved" if s["booked"] else None
                 conv["status"] = finished or "open"
+                s.update(confused=0, no_number=0, stuck=0, refused_pins=0)  # a fresh start: asking for a person must work again
                 self._event(conv, "handed_back_to_agent", "")
                 if not finished and not s["outbox"]:  # nothing is agreed yet, so the customer must hear from us
                     s["asked"] = "ask_when" if s["done"] else OPENERS.get(conv["ndr"].get("reason_code"), "ask_when")
@@ -334,7 +344,8 @@ class Agent:
                 return [self._to_staff(conv, "address not given")]
         else:
             s["confused"] = 0
-        if "prepaid" in wants and "payment-mode" not in s["done"]:
+        agreed = "yes" in wants and s["asked"] == "ask_pay_online" and "pay_cash" not in wants  # "yes, tomorrow evening"
+        if ("prepaid" in wants or agreed) and "payment-mode" not in s["done"]:
             d["prepaid"] = True
         if "pay_cash" in wants:
             d.pop("prepaid", None)
@@ -478,21 +489,27 @@ class Agent:
 
     # ---------- asking ----------
 
-    def _ask(self, conv: dict, key: str, first: list[str]) -> list[str]:
-        conv["state"].update(asked=key, pending=[])
-        return [" ".join([*first, self._question(conv)])]
-
-    def _confirm(self, conv: dict, actions: list[dict], first: list[str]) -> list[str]:
-        conv["state"].update(pending=actions, asked="confirm")
+    def _ask(self, conv: dict, key: str, first: list[str], pending: list[dict] = ()) -> list[str]:
+        conv["state"].update(asked=key, pending=list(pending))
         if conv["status"] == "closed":
             conv["status"] = "open"
         return [" ".join([*first, self._question(conv)])]
+
+    def _confirm(self, conv: dict, actions: list[dict], first: list[str]) -> list[str]:
+        return self._ask(conv, "confirm", first, actions)
+
+    def _shown(self, conv: dict, body: dict) -> dict:
+        """The street from our records is saved but never shown: we don't know who has the link."""
+        line1, ours = body.get("line1", ""), (conv["ndr"].get("address") or {}).get("line1")
+        if ours and (line1 == ours or line1.endswith(f", {ours}")):
+            return {**body, "line1": line1.removesuffix(ours) + self._say(conv, "same_street")}
+        return body
 
     def _question(self, conv: dict) -> str:
         """The question that is open right now, so we can always repeat it."""
         s = conv["state"]
         if s["pending"]:
-            return " ".join([*(self._say(conv, f"item_{p['action']}", **p["body"]) for p in s["pending"]), self._say(conv, "is_this_right")])
+            return " ".join([*(self._say(conv, f"item_{p['action']}", **self._shown(conv, p["body"])) for p in s["pending"]), self._say(conv, "is_this_right")])
         if s["asked"] not in (None, "confirm"):
             return self._say(conv, s["asked"], **({"date": s["draft"]["date"]} if s["asked"] == "ask_slot" else {}))
         if s["booked"]:
@@ -528,7 +545,7 @@ class Agent:
         """Ready-made answers to the question that is open now, for the chat page's buttons."""
         s, now = conv["state"], self.clock()
         lang, key = s["lang"], s["asked"]
-        if conv["status"] in ("opted_out", "human", "closed", "returned"):
+        if conv["status"] in ("opted_out", "human"):
             return []
         yes_no = [TAP["yes"][lang], TAP["no"][lang]]
         if s["pending"] or key in ("ask_pay_online", "ask_want_it"):
@@ -575,8 +592,10 @@ class Agent:
                 s["outbox"] = []
                 self._event(conv, "not_saved", f"{job['body']['date']} {job['body']['slot']}: that time has passed")
                 return {**job, "code": "BAD_DATE"}
+            again = job["action"] == "reattempt" and job["body"] == s["booked"]  # the TMS would take it twice, and send the courier twice
             try:
-                api.write(conv["awb"], job["action"], job["body"], job["key"])
+                if not again:
+                    api.write(conv["awb"], job["action"], job["body"], job["key"])
             except tms_api.TmsUnavailable as e:
                 if not job.get("late"):  # we try every 20 seconds: one line in the timeline is enough
                     self._event(conv, "tms_unavailable", f"{job['action']}: {e}. Will try again")
@@ -595,8 +614,9 @@ class Agent:
             detail = f"{job['body']['date']} {job['body']['slot']}" if job["action"] == "reattempt" else ""
             if job.get("by") == "staff":
                 detail = f"{detail}, by staff".lstrip(", ")
-            self._event(conv, {"reattempt": "reattempt_booked", "address": "address_updated", "payment-mode": "switched_to_online_payment",
-                               "rto": "return_confirmed", "opt-out": "opted_out"}[job["action"]], detail)
+            if not again:
+                self._event(conv, {"reattempt": "reattempt_booked", "address": "address_updated", "payment-mode": "switched_to_online_payment",
+                                   "rto": "return_confirmed", "opt-out": "opted_out"}[job["action"]], detail)
             finished = "returned" if job["action"] == "rto" else "resolved" if s["booked"] else None
             if finished and job["action"] != "opt-out":
                 conv["resolved_at"] = conv["resolved_at"] or self.clock()
@@ -642,7 +662,7 @@ class Agent:
                 s["draft"].pop("date", None), s["draft"].pop("slot", None)
                 return [*out, *self._ask(conv, "ask_when", [])]
             return [*out, self._to_staff(conv, f"TMS refused {problem['action']}: {problem['code']}")]
-        half_day = {k: s["draft"][k] for k in ("date",) if k in s["draft"] and "reattempt" not in saved}
+        half_day = {k: s["draft"][k] for k in ("date",) if k in s["draft"] and not {"reattempt", "rto"} & set(saved)}
         s["draft"] = half_day
         if half_day:
             return [*out, *self._ask(conv, "ask_slot", [])]

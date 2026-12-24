@@ -89,7 +89,8 @@ _DAY_WORDS = [
     ("saturday", words("sat(?:urday)?", "shanivaa?r", "शनिवार", "சனி(?:க்கிழமை)?")),
     ("sunday", words("sun(?:day)?", "ravivaa?r", "itvaa?r", "रविवार", "इतवार", "ஞாயிறு", "ஞாயிற்றுக்கிழமை")),
 ]
-_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|जनवरी|दिसंबर|ஜனவரி|டிசம்பர்"
+# Whole month names, because "12 Marathahalli" and "9 Mayapuri" are addresses
+_MONTH = r"(?:jan(?:uary)?|feb(?:r?uary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|(?:sept?|oct|nov|dec)(?:\w{0,3}ber)?)(?![a-z])|जनवरी|दिसंबर|ஜனவரி|டிசம்பர்"
 _DATE = re.compile(rf"(?<!\d)([0-3]?\d)(?:st|nd|rd|th)?\s*(?:{_MONTH}|tarikh|taarikh|तारीख|தேதி|ஆம் தேதி)|(?:{_MONTH})\s+([0-3]?\d)(?!\d)|(?<!\d)([0-3]?\d)(?:st|nd|rd|th)(?!\w)", re.I)
 _SLOT_WORDS = [
     ("morning", words("morning", "before noon", "subah", "sbh", "subeh", "savere", "सुबह", "सवेरे")),
@@ -361,12 +362,12 @@ _NO = words("no", "nope", "nahi", "nahin", "nhi", "wrong", "incorrect", "galat",
 _ONLY_STOP = re.compile(r"^\W*(?:(?:please|pls|plz|just)\s+)*(?:stop|unsub\w*|leave me alone|(?:ye|yeh) sab band karo|band karo (?:ye|yeh) sab|opt ?out|स्टॉप|ஸ்டாப்|நிறுத்து(?:ங்கள்)?)(?:\W+(?:it|now|this|all|please|pls|plz|stop|thanks|thank you|thank u|ok|okay))*\W*$|^\W*no (?:more )?(?:messages?|msgs?|sms)(?: (?:please|pls|plz))?\W*$", re.I)
 _MSG = r"(?:messag(?!ed)\w*|msgs?|sms|texts?|texting|whats ?app|(?<!my )(?<!mera )contact(?!ed|\w* (?:number|no|details)\b)\w*|मैसेज|संदेश|மெசேஜ்?|செய்தி\w*)"
 _STOP_LONG = re.compile(
-    rf"\b(?:stop|don'?t|do not|never|no more|quit)\s+(?:it\s+)?(?:(?!(?:got|get|getting|received?|saw|see|had|have|know|want|need|like|use|using|open|check|share|lose|give)\b)\w+\s+){{0,2}}{_MSG}|\bstop\s+(?:bhej|send)|unsubscribe|opt(?:ing)? ?out"
+    rf"\b(?:stop|don'?t|do not|never|no more|quit)\s+(?:it\s+)?(?:(?!(?:got|get|getting|received?|saw|see|had|have|know|want|need|like|use|using|open|check|share|lose|give|forget|hesitate|without|before|until|unless)\b)\w+\s+){{0,2}}{_MSG}|\bstop\s+(?:bhej|send)|unsubscribe|opt(?:ing)? ?out"
     rf"|(?:don'?t|do not) (?:want|like|wish) (?:to be (?:contact|messag|text)ed|(?:you|anyone) to {_MSG})"
     r"|(?:don'?t|do not) (?:want|need|like) (?:(?:any|more|further|these|this|your|such|to get|to receive) )*(?:messag(?:es?|ing)|msgs?|sms|texts)\b(?! (?:code|link|otp))"
     r"|(?:remove|delete) (?:my|this) (?:(?!old)\w+ )?number|take me off|mera (?:phone )?number (?:list se )?(?:hata|delete|remove)"
-    rf"|{_MSG}\s*(?:\w+\s+)?(?:(?:mat|band|bandh|na)\b(?! ?(?:aaya|aata|mila|hai|h|tha|hua|ho gaya|ho gya)\b)|(?:nahi|nahin|nhi) (?:chahiye|karna|bhejna))|(?:bhejna|karna)\s+band"
-    rf"|{_MSG}\s*(?:भेजना\s*|करना\s*)?(?:मत|बंद|न |नहीं (?:चाहिए|चाहिये|करना|भेजना))|(?:भेजना|करना)\s+बंद"
+    rf"|(?<!bina ){_MSG}\s*(?:\w+\s+)?(?:(?:mat|band|bandh|na)\b(?! ?(?:bhul\w*|bhool\w*|aaya|aata|mila|hai|h|tha|hua|ho gaya|ho gya)\b)|(?:nahi|nahin|nhi) (?:chahiye|karna|bhejna))|(?:bhejna|karna)\s+band"
+    rf"|{_MSG}\s*(?:भेजना\s*|करना\s*)?(?:मत(?! ?भूल)|बंद|न |नहीं (?:चाहिए|चाहिये|करना|भेजना))|(?:भेजना|करना)\s+बंद"
     rf"|{_MSG}\S*\s*(?:[^\s,]+\s+)?(?:அனுப்பாதீ|அனுப்பாதே|வேண்டாம்|நிறுத்த)|{_MSG}\s*(?:\w+\s+)?(?:anuppa(?:dh|th|d)\w*|vendam|venam|niruth\w*)", re.I)
 # "don't stop", "band mat karo": the opposite of a stop, so taken out before looking for one
 _GO_ON = re.compile(r"(?:don'?t|do not|never)\s+stop\b|\b(?:band|bandh)\s+(?:mat|na|nahi)\b|बंद\s+(?:मत|न|ना)(?!\w)|நிறுத்த(?:\s?வேண்டாம்|ாதீ\S*|ாதே\S*)|niruth\w*\s+(?:vendam|venam)|niruth\w*adh\w*", re.I)
