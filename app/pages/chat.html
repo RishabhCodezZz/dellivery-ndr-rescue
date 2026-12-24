@@ -22,7 +22,8 @@ header div{flex:1;min-width:0}
 #booked p{font-size:16px;line-height:1.35;color:var(--soft)}
 #booked b{display:block;font-size:20px;line-height:1.25;font-weight:600;color:var(--ink)}
 
-#log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:transparent transparent;scrollbar-width:thin;padding:20px;display:flex;flex-direction:column;gap:8px;margin:0;list-style:none;outline:none}
+#log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:transparent transparent;scrollbar-width:thin;padding:20px;display:flex;flex-direction:column;gap:8px;margin:0;list-style:none}
+#log:focus-visible{outline-offset:-3px}
 #log:hover,#log:focus-visible{scrollbar-color:var(--scroll) transparent}  /* the bar shows only while the mouse is on the messages */
 #log li{max-width:86%;padding:12px 16px;border-radius:16px;background:var(--raised);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
 #log li:first-child{margin-top:auto}
@@ -42,7 +43,7 @@ header div{flex:1;min-width:0}
 #note:empty{display:none}#note.calm{color:var(--soft);font-weight:400;padding-bottom:20px}
 #choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;padding:4px 20px 20px}
 #choices:empty{display:none}
-#choices button{min-height:52px;padding:8px 16px;border:1px solid var(--edge-soft);border-radius:12px;background:var(--card);color:var(--ink);font-weight:600;font-size:18px;line-height:1.25;transition:transform .14s var(--out),opacity .2s var(--out),background-color .14s,color .14s}
+#choices button{min-height:52px;padding:8px 16px;border:1px solid var(--edge-soft);border-radius:12px;background:var(--card);color:var(--ink);font-weight:600;font-size:18px;line-height:1.25;overflow-wrap:anywhere;transition:transform .14s var(--out),opacity .2s var(--out),background-color .14s,color .14s}
 #choices button.yes{background:var(--press);border-color:var(--press);color:var(--on-press)}
 #choices button:active{transform:scale(.97)}#choices button:not(.yes):active{background:var(--go-soft)}
 #choices.sent{pointer-events:none}#choices.sent button{opacity:0;transition-duration:.12s}
@@ -74,7 +75,7 @@ form.busy button,form.busy button:hover{background:var(--edge);transform:none}  
 <main id="phone">
   <header><img src="/static/icon.svg?v=2" alt=""><div><h1>Dellivery</h1><p id="about">Delivery help</p></div><button type="button" class="theme" aria-label="Dark mode" aria-pressed="false"><svg class="icon" aria-hidden="true"><use class="moon" href="/static/marks.svg#moon"/><use class="sun" href="/static/marks.svg#sun"/></svg></button></header>
   <div id="booked" hidden><svg class="icon" aria-hidden="true"><use href="/static/marks.svg#tick"/></svg><p><span id="booked-label"></span><b id="booked-day"></b></p></div>
-  <ul id="log" aria-live="polite" aria-label="Messages" tabindex="-1"></ul>
+  <ul id="log" aria-live="polite" aria-label="Messages" tabindex="0"></ul>
   <p id="note" role="alert"></p>
   <div id="choices" role="group" aria-label="Quick answers"></div>
   <form id="form">
@@ -117,7 +118,7 @@ function draw() {
   log.append(...list.slice(same).map(bubble));
   list.forEach((m, i) => {
     if (m.at && !log.children[i].querySelector("time"))
-      log.children[i].append(Object.assign(document.createElement("time"), {textContent: new Date(m.at).toLocaleTimeString("en-IN", {hour: "numeric", minute: "2-digit"})}));
+      log.children[i].append(Object.assign(document.createElement("time"), {textContent: new Date(m.at).toLocaleTimeString("en-IN", {hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata"})}));
   });
   drawn = keys;
 
@@ -139,10 +140,14 @@ async function load() {
   if (sending) return;
   const r = await fetch(url);
   if (r.status === 404) { $("note").textContent = "This chat link is not valid. Please open the link from our message again."; $("form").hidden = true; clearInterval(timer); return; }
-  if (r.ok) { const data = await r.json(); if (offline) { offline = false; $("note").textContent = ""; } if (!sending) { last = data; draw(); } }
+  if (!r.ok) throw new Error();
+  const data = await r.json();
+  if (offline) { offline = false; $("note").textContent = ""; }
+  if (!sending && JSON.stringify(data) !== JSON.stringify(last)) { last = data; draw(); }
 }
 async function send(text, typed) {
   if (!text || sending || !last) return;
+  const before = last.messages.length;
   sending = text; $("note").textContent = ""; draw();
   try {
     const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text})});
@@ -150,9 +155,12 @@ async function send(text, typed) {
     if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "");
     last = data; sending = null; draw();
   } catch (err) {
+    const refused = err.message && !(err instanceof TypeError) && !(err instanceof SyntaxError);
+    if (!refused) try { const r = await fetch(url); if (r.ok) last = await r.json(); } catch {}
     sending = null; draw();
-    if (typed && !$("text").value) $("text").value = text;
-    $("note").textContent = err.message && !(err instanceof TypeError) && !(err instanceof SyntaxError) ? err.message : (WORDS[last.lang] || WORDS.en).failed;
+    if (!refused && last.messages.slice(before).some(m => m.sender === "customer" && m.text === text)) return;  // it did arrive, only the answer got lost
+    if (typed) $("text").value = [text, $("text").value].filter(Boolean).join(" ");
+    $("note").textContent = refused ? err.message : (WORDS[last.lang] || WORDS.en).failed;
   }
 }
 $("form").onsubmit = e => {
@@ -163,7 +171,8 @@ $("form").onsubmit = e => {
 };
 $("form").querySelector("button").onmousedown = e => e.preventDefault();  // keep the phone keyboard open after sending
 const look = () => load().catch(() => { if (!last) { offline = true; $("note").textContent = "Cannot reach us right now. Trying again."; } });
-const timer = setInterval(look, 3000);
+const timer = setInterval(() => document.hidden || look(), 3000);  // a forgotten tab must not keep the database awake
+addEventListener("visibilitychange", () => document.hidden || look());
 look();
 $("log").onscroll = () => { const l = $("log"); atEnd = l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
 document.fonts.addEventListener("loadingdone", () => { if (atEnd) $("log").scrollTop = $("log").scrollHeight; });  // our letters can arrive after the messages and make them taller

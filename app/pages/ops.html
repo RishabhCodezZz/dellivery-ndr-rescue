@@ -36,6 +36,7 @@ h1{font-size:24px;line-height:1.15;font-weight:600}
 #list button.row:focus-visible{outline-offset:-2px}
 .row b{grid-column:1/-1;font-size:17px;line-height:1.35;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row small{color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row small:first-of-type{white-space:normal}.row small.new{color:var(--go);font-weight:600}
+#list #stale{padding:4px 12px;color:var(--bad);font-weight:600}
 #list p,.empty{padding:32px 12px;color:var(--soft);margin:0}#more{margin:16px 12px}
 .bone{height:64px;padding:16px 12px}.bone::before{content:"";display:block;height:14px;width:55%;border-radius:7px;background:var(--hover)}
 
@@ -100,6 +101,7 @@ dl{margin:0}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
 <div id="panes">
   <section id="list" aria-label="Customers">
     <div id="title"><h1>Admin access</h1><button id="show-results">Results</button></div>
+    <p id="stale" role="status" hidden>Not up to date. Trying again.</p>
     <div id="find"><input id="search" type="search" placeholder="Name, AWB or phone" aria-label="Search name, AWB, brand or phone"><button id="filter" aria-expanded="false" aria-controls="filters">Filter</button></div>
     <div id="filters" hidden>
       <select id="status" aria-label="Status"></select>
@@ -150,7 +152,8 @@ const WHY = text => /^TMS refused/.test(text) ? "TMS refused the change" : text[
 const options = (id, all, map) => $(id).replaceChildren(new Option(all, ""), ...Object.entries(map).map(([v, t]) => new Option(t, v)));
 options("status", "Any status", STATUS); options("reason", "Any reason", REASON); options("lang", "Any language", LANG);
 const el = (tag, text, cls) => Object.assign(document.createElement(tag), {textContent: text ?? "", className: cls || ""});
-const when = iso => { const d = new Date(iso), day = d.toDateString() === new Date().toDateString() ? {} : {day: "numeric", month: "short"}; return d.toLocaleString("en-IN", {...day, hour: "numeric", minute: "2-digit"}); };  // today needs no date
+const INDIA = {timeZone: "Asia/Kolkata"}, dayOf = d => d.toLocaleDateString("en-CA", INDIA);
+const when = iso => { const d = new Date(iso), day = dayOf(d) === dayOf(new Date()) ? {} : {day: "numeric", month: "short"}; return d.toLocaleString("en-IN", {...INDIA, ...day, hour: "numeric", minute: "2-digit"}); };  // today needs no date
 const since = iso => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 6e4)); return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 const dayName = iso => new Date(iso + "T00:00").toLocaleDateString("en-IN", {weekday: "long", day: "numeric", month: "long"});
 let current = null, limit = 50, drawn = "", asked = 0;
@@ -159,7 +162,7 @@ async function api(path, body) {
   const r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => { throw new Error("Not sent. Check your connection and try again."); });
   if (r.status === 401) { location.replace("/login"); return new Promise(() => {}); }  // logged out: leave, and draw nothing more
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please check what you entered.");
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : r.status === 422 ? "Please check what you entered." : "That did not work. Please try again.");
   return data;
 }
 async function loadList() {
@@ -171,6 +174,7 @@ async function loadList() {
     if (data.rows.length < 50) break;
   }
   if (mine !== asked) return;  // a newer search is already on its way
+  $("stale").hidden = true;
   const n = data.numbers;
   $("n-contacted").textContent = n.contacted; $("n-count").textContent = `${n.rescued} of ${n.contacted}. A new delivery is booked`; $("n-resolved").textContent = n.resolved;
   $("n-rescued").textContent = n.rescued_pct === null ? "–" : `${n.rescued_pct}%`;
@@ -184,7 +188,7 @@ async function loadList() {
     const keep = $("brand").value; $("brand").replaceChildren(new Option("All brands", ""), ...data.brands.map(b => new Option(b, b))); $("brand").value = keep;
   }
   $("more").hidden = rows.length < limit;
-  const state = JSON.stringify([rows, current]);
+  const state = JSON.stringify([rows, current, rows.map(r => since(r.updated_at))]);
   if (state === drawn || $("rows").matches(":active")) return;  // never swap a row while it is being pressed
   $("rows").removeAttribute("aria-busy");
   drawn = state;
@@ -202,6 +206,7 @@ async function loadList() {
 function closed(why) {  // never leave one parcel on screen while another is chosen. No reason given: show the results
   chat = ""; $("none").textContent = why || ""; $("none").hidden = !why; $("results").hidden = !!why; $("problem").textContent = "";
   toggle("details", "facts", false);
+  document.querySelectorAll("#talk button").forEach(b => b.disabled = false);  // a slow save for one customer must not block the next
   $("top").hidden = $("log").hidden = $("act").hidden = $("join").hidden = true;
 }
 const toggle = (button, panel, on) => { $(panel).hidden = !on; $(button).setAttribute("aria-expanded", on); };
@@ -228,6 +233,7 @@ async function loadChat(ready) {
   if (id !== current || c.id !== current) return;
   const now = JSON.stringify(c);
   if (now === chat) return;
+  if (chat && JSON.parse(chat).waiting && !c.waiting) $("problem").textContent = "";  // the late save has gone through
   chat = now;
   $("none").hidden = $("results").hidden = true; $("top").hidden = $("log").hidden = false;
   const human = c.status === "human", booked = c.booked && `${dayName(c.booked.date)}, ${c.booked.slot}`;
@@ -245,7 +251,7 @@ async function loadChat(ready) {
   const dl = el("dl"), fact = (k, v) => v && dl.append(el("dt", k), el("dd", v));
   fact("Name", c.customer); fact("Problem", REASON[c.reason] || c.reason); fact("Courier said", c.remark); fact("Tries so far", c.attempt); fact("Booked", booked);
   fact("Order", `${c.items.join(", ")} from ${c.brand}`); fact("To pay", c.amount && "₹" + Number(c.amount).toLocaleString("en-IN"));
-  fact("Phone", c.phone); fact("Address", c.address && `${c.address.line1}, ${c.address.city} ${c.address.pincode}`); fact("Language", LANG[c.lang]); fact("AWB", c.awb);
+  fact("Phone", c.phone); const moved = c.timeline.some(e => e.kind === "address_updated"); fact(moved ? "Old address" : "Address", c.address && `${c.address.line1}, ${c.address.city} ${c.address.pincode}${moved ? ". The new one is in the chat" : ""}`); fact("Language", LANG[c.lang]); fact("AWB", c.awb);
   fact("Waiting to save", c.waiting);
   const link = Object.assign(el("a", "Open the customer’s chat page"), {href: "/chat/" + c.id, target: "_blank", rel: "noopener"});
   const line = el("ol"); line.append(...c.timeline.map(e => { const li = el("li", EVENT[e.kind] || e.kind); li.append(el("small", [when(e.at), e.detail.replace(/^[A-Z_]{5,}/, k => REASON[k] || k).replaceAll("_", " ")].filter(Boolean).join(", "))); return li; }));
@@ -254,12 +260,12 @@ async function loadChat(ready) {
 }
 async function act(body) {
   $("problem").textContent = "";
-  const buttons = [...document.querySelectorAll("#talk button")]; buttons.forEach(b => b.disabled = true);
-  try { await loadChat(await api("/api/ops/conversations/" + $("log").dataset.id, body)); loadList(); return true; }
-  catch (e) { $("problem").textContent = e.message; }
-  finally { buttons.forEach(b => b.disabled = false); }
+  const id = $("log").dataset.id, name = $("who").textContent, buttons = [...document.querySelectorAll("#talk button:not(.back)")]; buttons.forEach(b => b.disabled = true);
+  try { await loadChat(await api("/api/ops/conversations/" + id, body)); loadList(); return id === current; }
+  catch (e) { $("problem").textContent = id === current ? e.message : `${name}: ${e.message}`; }  // staff may have opened someone else meanwhile
+  finally { if (id === current) buttons.forEach(b => b.disabled = false); }
 }
-$("logout").onclick = () => fetch("/api/logout", {method: "POST"}).then(() => location.replace("/login"));
+$("logout").onclick = () => fetch("/api/logout", {method: "POST"}).then(() => location.replace("/login"), () => { $("problem").textContent = "Not sent. Check your connection and try again."; });
 $("takeover").onclick = async () => { if (await act({action: "takeover"})) $("write").text.focus(); };
 $("release").onclick = () => act({action: "release"});
 $("return").onclick = () => confirm(`Return ${$("who").textContent}’s parcel to the brand? The customer is not told automatically.`) && act({action: "return"});
@@ -276,7 +282,7 @@ $("log").onscroll = () => { const l = $("log"); low = l.scrollHeight - l.scrollT
 new ResizeObserver(() => { if (low) $("log").scrollTop = $("log").scrollHeight; }).observe($("log"));  // Details or the keyboard opened: keep the newest message in view
 $("book").onsubmit = e => { e.preventDefault(); act({action: "book", date: e.target.date.value, slot: e.target.slot.value}).then(ok => ok && toggle("plan", "book", false)); };
 $("plan").onclick = () => {  // only the days a courier can come: today and the next three, never Sunday
-  const days = [0, 1, 2, 3].map(n => new Date(Date.now() + n * 864e5).toLocaleDateString("en-CA", {timeZone: "Asia/Kolkata"})).filter(d => new Date(d + "T00:00").getDay());
+  const days = [0, 1, 2, 3].map(n => dayOf(new Date(Date.now() + n * 864e5))).filter(d => new Date(d + "T00:00").getDay());
   $("book").date.replaceChildren(...days.map(d => new Option(dayName(d), d)));
   $("book").date.selectedIndex = days.length === 3 && new Date(days[0] + "T00:00").getDay() === 1 ? 0 : 1;  // tomorrow, so nobody books a time that has already passed. On a Sunday today is not in the list
   toggle("plan", "book", $("book").hidden);
@@ -293,8 +299,12 @@ menus.forEach(k => $(k).onchange = () => {
   $("filter").textContent = on ? `Filter (${on})` : "Filter"; limit = 50; loadList();
 });
 $("filter").onclick = () => $("filter").setAttribute("aria-expanded", !($("filters").hidden = !$("filters").hidden)) || $("filters").hidden || $("filters").scrollIntoView({block: "nearest"});
-const quiet = f => () => document.hidden || f().catch(() => {});
-loadList().catch(() => { if (!drawn) $("rows").replaceChildren(el("p", "The list did not load. Trying again.")); }); setInterval(quiet(loadList), 5000); setInterval(quiet(loadChat), 3000);
+const quiet = (f, failed = () => {}) => { let busy = false; return async () => {  // a slow answer is waited for, not asked again
+  if (document.hidden || busy) return;
+  busy = true;
+  try { await f(); } catch { failed(); } finally { busy = false; }
+}; };
+loadList().catch(() => { if (!drawn) $("rows").replaceChildren(el("p", "The list did not load. Trying again.")); }); setInterval(quiet(loadList, () => { $("stale").hidden = !drawn; }), 5000); setInterval(quiet(loadChat), 3000);
 </script>
 </body>
 </html>

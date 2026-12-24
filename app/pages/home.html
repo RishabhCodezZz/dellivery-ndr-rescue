@@ -149,7 +149,7 @@ function show() {
   if (!examples || shown === reason + language) return;
   shown = reason + language;
   const day = new Date(examples.day + "T00:00"), part = o => day.toLocaleDateString("en-IN", o);
-  const [result, detail] = RESULT[reason] || ["New delivery booked", `${part({month: "long"})}\n${part({weekday: "long"})}\u00a0evening`];
+  const [result, detail] = RESULT[reason] || ["New delivery booked", `${part({month: "long"})}\n${part({weekday: "long"})} evening`];
   document.getElementById("result").textContent = result; document.getElementById("detail").textContent = detail;
   document.getElementById("day").textContent = day.getDate();
   document.getElementById("day").hidden = !!RESULT[reason]; document.getElementById("sign").hidden = !RESULT[reason];
