@@ -5,7 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
-from app.agent import IST
+from app.agent import IST, Agent
+from app.db import Store, connect
 from tests.fake_tms import FakeTms
 
 NDR = {"ndr_id": "N1", "awb": "DLV1", "brand": "Plum", "reason_code": "CUSTOMER_NOT_REACHABLE", "courier_remark": "", "attempt_no": 1, "cod_amount": 499,
@@ -17,13 +18,10 @@ NDR = {"ndr_id": "N1", "awb": "DLV1", "brand": "Plum", "reason_code": "CUSTOMER_
 def web(monkeypatch):
     now = datetime(2026, 12, 23, 10, 0, tzinfo=IST)
     tms = FakeTms(now.date())
-    monkeypatch.setattr(main.agent, "tms_for", lambda conv: tms)
-    monkeypatch.setattr(main.agent, "clock", lambda: now)
+    monkeypatch.setattr(main, "agent", Agent(Store(connect("sqlite://")), tms_for=lambda conv: tms, clock=lambda: now))  # a STOP in one test must not reach the next
     monkeypatch.setattr(main.Tms, "ndr", lambda self, awb: NDR if awb == "DLV1" else None)
     client = TestClient(main.app)
     client.tms = tms
-    main.agent.store.forget_turns("login")
-    main.agent.store.forget_turns("demo")
     return client
 
 

@@ -67,7 +67,8 @@ def test_real_months_are_still_dates(text):
 def test_the_recorded_street_is_saved_but_never_shown(lang):
     c = Chat("ADDRESS_ISSUE", lang=lang)
     c.say("400021", "SBI ATM")
-    assert "108" not in str(c.store.rows(messages, c.id)) and "Civil Lines" not in str(c.store.rows(messages, c.id))
+    said = " ".join(m["text"] for m in c.store.rows(messages, c.id))  # only the words: the random chat id may contain "108"
+    assert "108" not in said and "Civil Lines" not in said
     c.say(taps(c)[0])
     assert c.tms.writes[0][1]["line1"] == "108, Civil Lines"
 
