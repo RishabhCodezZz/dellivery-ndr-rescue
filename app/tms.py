@@ -13,6 +13,7 @@ from collections import defaultdict, deque
 
 import httpx
 
+DEMO_NAME = "Demo Customer"
 LIMIT, WINDOW = 28, 60.0  # the TMS allows 30; keep 2 spare for clock differences
 _http = httpx.Client(timeout=10)
 _calls: dict[str, deque] = defaultdict(deque)
@@ -117,7 +118,7 @@ class Tms:
         self._call("POST", "/v1/webhooks", body={"url": url}, idem=f"webhook-{uuid.uuid4().hex}")
 
     def new_test_case(self, reason: str, language: str) -> dict:
-        body = {"reason_code": reason, "language": language, "customer_name": "Demo Customer"}
+        body = {"reason_code": reason, "language": language, "customer_name": DEMO_NAME}
         return self._call("POST", "/v1/sandbox/ndr", body=body, idem=f"demo-{uuid.uuid4().hex}")
 
     # saving

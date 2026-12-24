@@ -9,16 +9,17 @@ import time
 from contextlib import asynccontextmanager
 from datetime import date as Day, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from dotenv import load_dotenv
 
 load_dotenv(override=True)  # the project's .env wins over an old key saved in Windows. Online there is no .env
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response  # noqa: E402
-from fastapi.responses import FileResponse, RedirectResponse  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
-from pydantic import BaseModel, Field  # noqa: E402
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints  # noqa: E402
+from sqlalchemy.exc import DataError  # noqa: E402
 
 from . import tms, understand  # noqa: E402
 from .agent import IST, Agent  # noqa: E402
@@ -115,12 +116,24 @@ async def safe_headers(request, call_next):
     return response
 
 
+@app.exception_handler(DataError)
+async def odd_input(_request, _error):
+    """A web address with characters or numbers the database cannot hold."""
+    return JSONResponse({"detail": "That is not valid."}, 400)
+
+
+# Half an emoji or a NUL character cannot be stored. Cleaned, not refused, because the message may say STOP
+Typed = Annotated[str, BeforeValidator(lambda s: s.encode("utf-8", "replace").decode().replace("\0", "") if isinstance(s, str) else s)]
+
 app.mount("/static", StaticFiles(directory=PAGES / "static"))
 
 
 @app.get("/health")
 def health():
-    return {"ok": True, "ai": understand.ai_state["last"] if os.getenv("GROQ_API_KEY") else "no key: word rules only"}
+    """What to look at after putting the site online. Names of missing settings only, never what is in them."""
+    needed = ["TMS_BASE_URL", "TMS_API_KEY", "GROQ_API_KEY", "STAFF_PASSWORD", "EVAL_HOOKS", *(["CRON_SECRET"] if os.getenv("VERCEL") else [])]
+    return {"ok": True, "ai": understand.ai_state["last"] if os.getenv("GROQ_API_KEY") else "no key: word rules only",
+            "clock": "Vercel timer" if os.getenv("VERCEL") else "own", "missing": [name for name in needed if not os.getenv(name)]}
 
 
 @app.post("/webhooks/tms/{path}")
@@ -150,7 +163,7 @@ def tick(request: Request):
 # ---------- customer chat ----------
 
 class ChatMessage(BaseModel):
-    text: str = Field(min_length=1, max_length=1000)
+    text: Typed = Field(min_length=1, max_length=1000)
 
 
 def _conversation(cid: str) -> dict:
@@ -225,7 +238,7 @@ STAY_LOGGED_IN = 12 * 60 * 60  # seconds: one working day
 
 
 class Login(BaseModel):
-    password: str = Field(max_length=200)
+    password: Typed = Field(max_length=200)
 
 
 def _pass_card(until: str) -> str:
@@ -274,7 +287,7 @@ ops = APIRouter(dependencies=[Depends(staff_only)])
 
 class StaffAction(BaseModel):
     action: Literal["takeover", "release", "message", "book", "return"]
-    text: str = Field("", max_length=1000)
+    text: Typed = Field("", max_length=1000)
     date: Day | None = None
     slot: Literal["", "morning", "afternoon", "evening"] = ""
 
@@ -318,11 +331,11 @@ app.include_router(ops)
 
 class EvalStart(BaseModel):
     awb: str = Field(min_length=1, max_length=64, pattern=r"^[\w-]+$")
-    tms_api_key: str = Field(min_length=1, max_length=200)
+    tms_api_key: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[\x21-\x7e]+$")]
 
 
 class EvalMessage(BaseModel):
-    text: str = Field(max_length=4000)
+    text: Typed = Field(max_length=4000)
 
 
 def _shape(texts: list[str]) -> list[dict]:

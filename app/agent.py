@@ -185,7 +185,7 @@ class Agent:
 
     def contact(self, ndr: dict, demo: bool = False, stopped: bool = False) -> str:
         """Start our own chat for a failed delivery, once. Returns the conversation id."""
-        if demo:  # every test parcel has the same phone number, so one demo STOP must not silence later demos
+        if demo or (ndr.get("customer") or {}).get("name") == tms_api.DEMO_NAME:  # the feed can bring us a demo parcel first. Every test parcel has the same phone number, so one demo STOP must not silence later demos
             ndr = {**ndr, "customer": {**ndr["customer"], "phone": ""}}
         with self.store.lock("starting"):
             return self.store.by_ndr(ndr["ndr_id"]) or self.start(ndr, stopped=stopped)[0]["id"]
@@ -201,6 +201,8 @@ class Agent:
         caught_up = self.store.remembers("feed_read")
         while True:
             self.store.set_fact("feed_page", str(at))
+            if time.monotonic() > until:
+                return found
             page = api.ndr_page(at)
             if not page["data"] and at > 1:  # cases were closed and the list got shorter
                 at = max(1, min(at - 1, -(-page["total"] // 50)))
@@ -216,8 +218,11 @@ class Agent:
                     except tms_api.TmsRejected as e:  # one odd parcel must not hold up the others. We look again next time
                         log.warning("skipped %s for now: %s", ndr["awb"], e)
                         continue
-                    self.contact(ndr, stopped=stopped)
-                    found += 1
+                    try:
+                        self.contact(ndr, stopped=stopped)
+                        found += 1
+                    except Exception:  # one broken case must not hold up all the ones after it
+                        log.exception("could not start a chat for %s", ndr.get("awb"))
             if not page["next_page"]:
                 self.store.remember("feed_read")
                 if found:

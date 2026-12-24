@@ -309,3 +309,37 @@ def test_no_landmark():
     c = Chat("ADDRESS_ISSUE")
     c.say("Flat 3, MG Road, 400021", "landmark nahi hai", "yes")
     assert saved_address(c) == ("Flat 3, MG Road", "-", "400021")
+
+
+@pytest.mark.parametrize("mark", ["\\u0000", "\\ud83d"])
+def test_odd_characters_never_lose_a_stop(web, mark):  # noqa: F811
+    cid = main.agent.start({**NDR, "awb": "ODD", "ndr_id": "ODD"})[0]["id"]
+    send = lambda text: web.post(f"/api/chat/{cid}", content=f'{{"text": "{text}"}}', headers={"Content-Type": "application/json"})  # noqa: E731
+    assert send(f"hello {mark}").status_code == 200
+    assert send(f"STOP{mark if mark.endswith('0') else ''}").json()["stopped"]
+    assert web.post("/api/login", content=f'{{"password": "x{mark}"}}', headers={"Content-Type": "application/json"}).status_code == 401
+
+
+def test_a_demo_parcel_from_the_feed_never_shares_the_practice_phone_number(web):  # noqa: F811
+    parcel = lambda n: {**NDR, "awb": n, "ndr_id": n, "customer": {**NDR["customer"], "name": "Demo Customer"}}  # noqa: E731
+    main.agent.receive(main.agent.contact(parcel("D1")), "STOP")  # found in the feed, not through the first page
+    assert main.agent.store.get(main.agent.contact(parcel("D2"), demo=True))["status"] == "open"
+
+
+def test_one_broken_case_does_not_hold_up_the_rest(monkeypatch):
+    c, start = Chat(), Agent.start
+    monkeypatch.setattr(Agent, "start", lambda self, ndr, **k: start(self, ndr, **k) if ndr["ndr_id"] != "N1" else 1 / 0)
+    c.agent.poll(Feed(3))
+    assert c.store.by_ndr("N0") and c.store.by_ndr("N2") and not c.store.by_ndr("N1")
+
+
+def test_health_names_missing_settings_but_never_shows_them(web, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("CRON_SECRET", raising=False)
+    seen = web.get("/health")
+    assert seen.json()["missing"] == ["GROQ_API_KEY", "CRON_SECRET"] and "test-password" not in seen.text
+
+
+def test_a_mistyped_judge_key_is_refused_at_once(web):  # noqa: F811
+    ask = lambda key: web.post("/api/eval/conversations", json={"awb": "DLV1", "tms_api_key": key}).status_code  # noqa: E731
+    assert ask("caf\u00e9") == ask("two words") == 422 and ask(" good-key\n") == 200
