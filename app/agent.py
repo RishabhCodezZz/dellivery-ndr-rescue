@@ -5,6 +5,7 @@ asks for one yes, and only then saves to the TMS.
 """
 import logging
 import os
+import re
 import time
 from datetime import date, datetime, timedelta, timezone
 
@@ -116,7 +117,8 @@ class Agent:
                 return []
             if conv["status"] == "no_reply":
                 conv["status"] = "open"
-            meaning, _ = understand(text, context=self._context(conv), expecting=EXPECTING.get(s["asked"]),
+            confirming_address = any(p["action"] == "address" for p in s["pending"])
+            meaning, _ = understand(text, context=self._context(conv), expecting=EXPECTING.get(s["asked"]) or ("address" if confirming_address else None),
                                          name=(ndr.get("customer") or {}).get("name"))
             self._event(conv, "message_received", f"{'+'.join(sorted(meaning.intents))} (read by {meaning.source})", meaning.cost_usd)
             log.info("conversation %s: %s", cid, sorted(meaning.intents))  # never the words: a detail we failed to hide would stay in the log
@@ -283,9 +285,18 @@ class Agent:
             self._flush(conv)
             return [self._say(conv, "done_opt-out")]
 
+        if m.bare_no and s["asked"] == "ask_pay_online":  # no to paying online, not to the parcel
+            wants = {"no"}
+        elif m.bare_no and [p["action"] for p in s["pending"]] == ["rto"]:  # "vendam" to "we return it, correct?" can mean either
+            wants = {"unclear"}
+
         fixing = bool(wants & {"reschedule", "address", "prepaid", "return", "pay_cash"} or m.day or m.slot or m.address or m.address_ok)
 
-        if "abuse" in wants and not fixing:
+        if "yes" in wants and s["pending"] and wants & {"abuse", "human"} and not fixing:  # "Yes. Worst service": the yes counts
+            out = self._yes(conv, [])
+            return [*out, self._to_staff(conv, "asked for a person")] if "human" in wants else out
+        answered = wants & {"yes", "no"} and s["asked"] == "ask_want_it"
+        if "abuse" in wants and not fixing and not answered:
             already = conv["status"] == "closed"
             s.update(pending=[], asked=None)
             conv["status"] = "closed"
@@ -372,8 +383,13 @@ class Agent:
         if "address" in wants or m.address or d.get("address"):  # an address begun earlier is finished first
             a = d.setdefault("address", {})
             new = m.address
+            if s.get("address") and new and "line1" not in new:  # one part of the address we saved earlier was wrong
+                for part, value in s["address"].items():
+                    a.setdefault(part, value)
             if "line1" in new and "line1" in a and len(new["line1"]) < 12 and not any(c.isdigit() for c in a["line1"]):
                 new["line1"] = f"{new['line1']}, {a['line1']}"  # "14" completes "Kamaraj Nagar"
+            elif re.fullmatch(r"(?:(?:flat|house|door|plot|h)\W*)?(?:no\W*)?\w{0,2}-?\d{1,4}\w?", new.get("line1", ""), re.I) and re.match(r"[^,]*\d[^,]*, ", a.get("line1", "")):
+                new["line1"] += ", " + a["line1"].split(", ", 1)[1]  # "no, flat 4" keeps the street
             a.update(new)
             remark = (ndr.get("courier_remark") or "").lower()
             if a.get("pincode") and "line1" not in a and "house number" not in remark:
@@ -607,6 +623,8 @@ class Agent:
                 return {**job, "code": e.code}
             s["outbox"].pop(0)
             s["done"].append(job["action"])
+            if job["action"] == "address":
+                s["address"] = {k: v for k, v in job["body"].items() if k != "city"}
             if job["action"] == "reattempt":
                 s["booked"] = job["body"]
             if job["action"] == "rto":

@@ -38,6 +38,7 @@ class Meaning:
     address: dict = field(default_factory=dict)  # line1, landmark, pincode: whichever were found
     address_ok: bool = False  # said the address we already have is right
     exact_hour: bool = False  # said "3 baje", which we cannot promise
+    bare_no: bool = False  # only "nahi chahiye" or "vendam": no to the question, or no to the parcel?
     source: str = "rules"
     cost_usd: float = 0.0
 
@@ -172,13 +173,16 @@ _LEAD_IN = re.compile(
 _TAIL = re.compile(r"[\s,;:।.-]*(?:\b(?:hai|please|pls|and|aur|at)\b|है|और|பின்)?[\s,;:।.-]*$", re.I)
 _POLITE = re.compile(r"[\s,]+(?:(?:please|pls|plz|kindly|jaldi) )*(?:deliver|send|come|bring|bhej (?:do|dena|dijiye|dijiyega)|aa ?ja(?:o|iye)|भेज (?:दो|दीजिए|देना)|அனுப்புங்கள்)"
                      r"(?: (?:it|there|here|fast|soon|quickly|asap|now|please|pls|yahan|wahan|jaldi))*$", re.I)
+_OLD_PIN = re.compile(r"[\s,]*\b(?:not|instead of|old(?: one)?(?: was| is)?|you have)\s+(?:pin ?code )?\d{6}(?!\d)|[\s,]*(?<!\d)\d{6}\s+(?:nahi|nahin|nhi|(?:is )?(?:galat|wrong)|नहीं|गलत|இல்லை|தவறு)(?!\w)(?: hai| है)?", re.I)
+_CALL_ME = re.compile(r"[\s,]*(?:\b(?:and|please|pls|you can|call|phone|ring|contact|mobile|number|no|me|my|on|at|is|ph)\b[\s.:]*)*\[PHONE\]", re.I)
+_NO_LANDMARK = ("nahi", "nahin", "nhi", "none", "no", "nothing", "नहीं", "இல்லை")
 # Ends a sentence only after a 3+ letter word or a pincode, so "Flat no. 3" and "St. Mary" stay whole.
 _SENTENCE = re.compile(r"(?<=[।!?])\s*|(?<=[^\s\d.,]{3})\.\s+|(?<=\d{5})\.\s+")
 
 
 # ---------- "..., 400058, kal shaam ko bhej do": the day and time are not part of the address ----------
 
-_WHEN = [p for _, p in _DAY_WORDS] + [re.compile(rf"(?<!\d)[0-3]?\d(?:st|nd|rd|th)?\s*(?:{_MONTH})|(?:{_MONTH})\s+[0-3]?\d(?!\d)", re.I)]
+_WHEN = [p for _, p in _DAY_WORDS] + [re.compile(rf"(?<!\d)[0-3]?\d(?:st|nd|rd|th)?\s*(?:{_MONTH})|(?:{_MONTH})\s+[0-3]?\d(?!\d)|(?<!\d)[0-3]?\d(?:st|nd|rd|th)(?!\w)", re.I)]
 _TIMES = [p for _, p in _SLOT_WORDS]
 _BRING = starts("bhej", "bhj", "deliver", "come", "send", "bring", "aa(?:o|na|jao|iye)", "la(?:o|na)", "de d", "भेज", "आ(?:ना|ओ|इए|जा)", "ला(?:ना|ओ)", "दे द",
                 "அனுப்", "வா(?:ங்|ருங்)", "கொண்டு", "anupp", "vaang")
@@ -255,7 +259,9 @@ def find_address(text: str, expecting: str | None = None) -> tuple[dict, str]:
         else:
             kept.append(whole)
     if body:
-        rest = ". ".join(s.rstrip(". ") for s in body)
+        rest = _CALL_ME.sub("", ". ".join(s.rstrip(". ") for s in body))
+        if _PIN.search(newer := _OLD_PIN.sub("", rest)):  # "400021, not 400013"
+            rest = newer
         pins = list(_PIN.finditer(rest)) or list(_BARE_PIN.finditer(rest))
         if pins:
             m = pins[-1]
@@ -267,6 +273,9 @@ def find_address(text: str, expecting: str | None = None) -> tuple[dict, str]:
         for pattern in _LANDMARKS:
             if m := pattern.search(rest):
                 mark, before, after = m[1].strip(" .-"), rest[:m.start()], rest[m.end():]
+                if mark.lower() in ("galat", "wrong", "incorrect", "गलत", "தவறு"):  # says it is wrong, not what it is
+                    continue
+                mark = "-" if mark.lower() in _NO_LANDMARK else mark
                 if re.search(r"\d", mark) and not re.search(r"\d", before + after) and len(mark.split()) > 3:
                     # "Flat 302 Shanti Apartments SBI ATM ke paas" with no commas: the last two words are the landmark
                     parts = mark.split()
@@ -359,20 +368,32 @@ _ONLY_YES = re.compile(rf"^(?:(?:{_YES_WORD})[\s,.!।]*)+$", re.I)
 _ONLY_NO = re.compile(r"^(?:(?:no|nope|nahi|nahin|nhi|ji|thanks?|नहीं|जी|ना|இல்லை|illa|illai)[\s,.!।]*)+$", re.I)
 _YES = starts(r"(?:yes+|yep|yeah|sure|ok|okay|haa?n|sahi hai|theek hai|हाँ|हां|ठीक है|सही है|ஆம்|ஆமா|சரி|aama|seri)(?![\w])")
 _NO = words("no", "nope", "nahi", "nahin", "nhi", "wrong", "incorrect", "galat", "नहीं", "ना", "गलत", "இல்லை", "தவறு", "illa", "illai")
-_ONLY_STOP = re.compile(r"^\W*(?:(?:please|pls|plz|just)\s+)*(?:stop|unsub\w*|leave me alone|(?:ye|yeh) sab band karo|band karo (?:ye|yeh) sab|opt ?out|स्टॉप|ஸ்டாப்|நிறுத்து(?:ங்கள்)?)(?:\W+(?:it|now|this|all|please|pls|plz|stop|thanks|thank you|thank u|ok|okay))*\W*$|^\W*no (?:more )?(?:messages?|msgs?|sms)(?: (?:please|pls|plz))?\W*$", re.I)
+_BARE_NO = re.compile(r"^(?:(?:no|nahi|நோ|नहीं|ji|जी)[\s,.!]+)*(?:(?:nahi|nahin|nhi) chahiye|नहीं चाहिए|नहीं चाहिये|வேண்டாம்|vendam|venam)[\s,.!।]*$", re.I)
+# A yes followed by one of these is no clean yes: "ok wait", "yes but not tomorrow". "Call me before coming" and "no problem" change nothing
+_WAIT = words("wait", "hold", "let me", "ruko", "ruk", "रुको", "रुकिए")
+_NO_CHANGE = re.compile(r"\b(?:no|not an?|without any) (?:problems?|issues?|worries|prob)\b|\bkoi (?:dikkat|problem|baat|issue) (?:nahi|nahin|nhi)\b|कोई (?:दिक्कत|परेशानी|बात|समस्या) नहीं|(?:பிரச்சனை|பிரச்சினை) (?:இல்லை|இல்ல)|\bbefore (?:you )?(?:com\w+|deliver\w*|reach\w*)|aane se pehle|आने से पहले|வருவதற்கு முன்", re.I)
+# "I am away then" names a time to avoid, not a time to come
+_AWAY = re.compile(r"\b(?:won'?t|will not|can'?t|cannot|can not) (?:be |do |make |take |receive |collect )|(?:don'?t|do not) (?:come|deliver)\b|\b(?:am|'m|im|will be) (?:\w+ )?(?:busy|away|out|travell?ing|not (?:home|at home|there|available))\b"
+                   r"|\b(?:bahar|busy) (?:hoon|hun|hu|rahunga|rahungi|rahenge|ja (?:raha|rahi))\b|\b(?:nahi|nahin|nhi) (?:rahunga|rahungi|rahenge|milunga|milungi|hounga|houngi|hunga|hungi)\b"
+                   r"|(?:बाहर|व्यस्त) (?:हूँ|हूं|रह|जा)|नहीं (?:रहूँग|रहूंग|मिलूँग|मिलूंग|होऊँग)|இருக்க ?மாட்டேன்|வெளியே (?:இருப்ப|இருக்க|போற)", re.I)
+_KEEP = words("deliver", "bring (?:it|the \\w+|my \\w+)", "send (?:it|the parcel|the order|my \\w+)(?! back)", "want (?:it|the \\w+|my \\w+)", "chahiye", "(?:bhej|la|de) (?:do|dena|dijiye|dijiyega)", "चाहिए", "(?:भेज|ला|दे) (?:दो|देना|दीजिए)", "வேண்டும்", "venum")
+_ONLY_STOP = re.compile(r"^\W*(?:(?:please|pls|plz|just|ok|okay)\s+)*(?:stop|stop (?:calling|bothering|disturbing|harassing|spamming) (?:me|us)|band karo|बंद करो|unsub\w*|leave me alone|(?:ye|yeh) sab band karo|band karo (?:ye|yeh) sab|opt ?out|स्टॉप|ஸ்டாப்|நிறுத்து(?:ங்கள்)?)(?:\W+(?:it|now|this|all|please|pls|plz|stop|thanks|thank you|thank u|ok|okay|bhai|bhaiya|yaar|sir|ji))*\W*$|^\W*no (?:more )?(?:messages?|msgs?|sms)(?: (?:please|pls|plz))?\W*$", re.I)
 _MSG = r"(?:messag(?!ed)\w*|msgs?|sms|texts?|texting|whats ?app|(?<!my )(?<!mera )contact(?!ed|\w* (?:number|no|details)\b)\w*|मैसेज|संदेश|மெசேஜ்?|செய்தி\w*)"
 _STOP_LONG = re.compile(
-    rf"\b(?:stop|don'?t|do not|never|no more|quit)\s+(?:it\s+)?(?:(?!(?:got|get|getting|received?|saw|see|had|have|know|want|need|like|use|using|open|check|share|lose|give|forget|hesitate|without|before|until|unless)\b)\w+\s+){{0,2}}{_MSG}|\bstop\s+(?:bhej|send)|unsubscribe|opt(?:ing)? ?out"
+    rf"(?<!you )(?<!they )(?<!courier )(?<!\bi )\b(?:don'?t|do not|never)\s+(?:(?:you|ever|again|please|kindly|keep|bother|try(?:ing)? to|(?:call|ring|phone)(?: me)?(?: or| and))\s+)*(?:(?:send|give|write|drop|forward|start)(?:ing)?\s+(?:(?:me|us|any|anymore|more|further|these|this|those|such|your|the|again|to|my|number)\s+)*)?{_MSG}(?!.*\bcall me\b)"
+    rf"|\b(?:stop|no more|quit)\s+(?:it\s+)?(?:(?!(?:got|get|getting|received?|saw|see|had|have|know|want|need|like|use|using|open|check|share|lose|give|forget|hesitate|without|before|until|unless)\b)\w+\s+){{0,2}}{_MSG}|\bstop\s+(?:bhej|send)|unsubscribe|opt(?:ing)? ?out"
     rf"|(?:don'?t|do not) (?:want|like|wish) (?:to be (?:contact|messag|text)ed|(?:you|anyone) to {_MSG})"
     r"|(?:don'?t|do not) (?:want|need|like) (?:(?:any|more|further|these|this|your|such|to get|to receive) )*(?:messag(?:es?|ing)|msgs?|sms|texts)\b(?! (?:code|link|otp))"
-    r"|(?:remove|delete) (?:my|this) (?:(?!old)\w+ )?number|take me off|mera (?:phone )?number (?:list se )?(?:hata|delete|remove)"
+    r"|(?:remove|delete) (?:my|this) (?:(?!old)\w+ )?number(?!.*\bnew (?:number|no|one)\b)|take me off|remove me from|mera (?:phone )?number (?:list se )?(?:hata|delete|remove)"
     rf"|(?<!bina ){_MSG}\s*(?:\w+\s+)?(?:(?:mat|band|bandh|na)\b(?! ?(?:bhul\w*|bhool\w*|aaya|aata|mila|hai|h|tha|hua|ho gaya|ho gya)\b)|(?:nahi|nahin|nhi) (?:chahiye|karna|bhejna))|(?:bhejna|karna)\s+band"
     rf"|{_MSG}\s*(?:भेजना\s*|करना\s*)?(?:मत(?! ?भूल)|बंद|न |नहीं (?:चाहिए|चाहिये|करना|भेजना))|(?:भेजना|करना)\s+बंद"
-    rf"|{_MSG}\S*\s*(?:[^\s,]+\s+)?(?:அனுப்பாதீ|அனுப்பாதே|வேண்டாம்|நிறுத்த)|{_MSG}\s*(?:\w+\s+)?(?:anuppa(?:dh|th|d)\w*|vendam|venam|niruth\w*)", re.I)
+    rf"|{_MSG}\S*\s*(?:[^\s,]+\s+)?(?:அனுப்பாதீ|அனுப்பாதே|பண்ணாதீ|பண்ணாதே|செய்யாதீ|செய்யாதே|போடாதீ|வேண்டாம்|நிறுத்த)|{_MSG}\s*(?:\w+\s+)?(?:anuppa(?:dh|th|d)\w*|vendam|venam|niruth\w*)", re.I)
 # "don't stop", "band mat karo": the opposite of a stop, so taken out before looking for one
 _GO_ON = re.compile(r"(?:don'?t|do not|never)\s+stop\b|\b(?:band|bandh)\s+(?:mat|na|nahi)\b|बंद\s+(?:मत|न|ना)(?!\w)|நிறுத்த(?:\s?வேண்டாம்|ாதீ\S*|ாதே\S*)|niruth\w*\s+(?:vendam|venam)|niruth\w*adh\w*", re.I)
 _DONT_CANCEL = re.compile(
-    r"\b(?:don'?t|do not|(?<!aana )(?<!aao )mat|(?<!why )not) (?:cancel|return)\b|(?:don'?t|do not) (?:want|wish) (?:you )?to (?:cancel|return)\b|\b(?:cancel|return|wapas) (?:mat|nahi)\b(?! (?:hua|hui|kiya|kiye|ho|kar (?:rahe|raha|paye))\b)|cancel pann\w*dh\w*|cancel panna\w* vendam"
+    r"\b(?:don'?t|do not|(?<!aana )(?<!aao )mat|(?<!why )not) (?:cancel|return)\b|(?:don'?t|do not|never) (?:send|take|give|bring) (?:(?:it|this|that|the|my|order|parcel|package) )*back\b"
+    r"|(?:don'?t|do not) want (?:(?:it|this|that|the|my|order|parcel|package|to|be|get) )*(?:cancell?ed|returned|(?:sent|taken) back)\b|\b(?:cancel|stop) (?:the|my|this) (?:return|cancell?ation)\b|\bi (?:didn'?t|did not|never) cancel\w*|\bmaine (?:\w+ )?cancel (?:nahi|nahin|nhi) kiya\b"
+    r"|\b(?:mat|na) wapas\b|திருப்பி அனுப்ப(?:\s?வேண்டாம்|ாதீ|ாதே)|(?:don'?t|do not) (?:want|wish) (?:you )?to (?:cancel|return)\b|\b(?:cancel|return|wapas) (?:mat|nahi)\b(?! (?:hua|hui|kiya|kiye|ho|kar (?:rahe|raha|paye))\b)|cancel pann\w*dh\w*|cancel panna\w* vendam"
     r"|(?:रद्द|कैंसल|वापस) (?:मत|न|नहीं)(?!\w)(?! (?:हुआ|हुई|हो|किया))|(?:ரத்து|கேன்சல்) (?:(?:செய்ய |பண்ண )?வேண்டாம்|செய்யா\S+|பண்ணா\S+)", re.I)
 _FAMILY = re.compile(
     r"\b(?:brother|sister|wife|husband|son|daughter|mother|father|mom|mum|dad|bhai|behen|papa|mummy|bet[ai]|biwi|pati)\b(?: \w+){0,2} (?:ordered|mang\w*ya|order kiya)\b"
@@ -384,9 +405,16 @@ _PART_WRONG = re.compile(r"\b(?:pin ?code|landmark|house|flat|street|area)\b[^.]
 _ABOUT_ORDER = re.compile(r"\b(?:order|parcel|package|delivery)\b|पार्सल|ऑर्डर|डिलीवरी|பார்சல்|ஆர்டர்", re.I)
 
 
+_STOP_FIRST = re.compile(r"^\W*(?:(?:i (?:said|told you|say)|ok|okay|please|pls|plz|just)\W+)*stop(?:\s*[.,!;:।-]+|\s+(?=i\b))", re.I)
+
+
 def asks_to_stop(text: str) -> bool:
     text = _GO_ON.sub(" ", re.sub(r"(\S{60})\S+", r"\1", text))  # one endless word would keep the patterns busy for minutes
-    return bool(_ONLY_STOP.match(text) or _STOP_LONG.search(text))
+    if _ONLY_STOP.match(text) or _STOP_LONG.search(text):
+        return True
+    # "STOP. I don't want this parcel". But "Stop, don't cancel it" and "Stop, come tomorrow" are about the parcel, and a stop cannot be undone
+    return bool(_STOP_FIRST.match(text) and _RULES["return"].search(text)
+                and not (_DONT_CANCEL.search(text) or _BRING.search(text) or find_day(text) or find_slot(text)))
 
 
 def _still_wants_it(m: "Meaning", text: str):
@@ -395,6 +423,8 @@ def _still_wants_it(m: "Meaning", text: str):
         m.intents = m.intents - {"return", "unclear"} | {"reschedule"}
     elif _FAMILY.search(text) and "return" not in m.intents:
         m.intents = m.intents - {"yes", "unclear"} | {"reschedule"}
+    elif "yes" in m.intents and _KEEP.search(text) and not (_RULES["return"].search(text) or _RULES["prepaid"].search(text) or re.search(r"\blink\b", text, re.I)):
+        m.intents = m.intents | {"reschedule"}  # "yes, bring it" is no yes to a return
 
 
 _RULES = {
@@ -405,7 +435,7 @@ _RULES = {
         r"\b(?:discounts?|refunds?|cash ?back|coupons?|free delivery|(?:\d+ ?%|percent) off|kam karo|sasta|chh?oo?t do|compensation)\b"
         r"|छूट|रिफंड|रिफ़ंड|डिस्काउंट|मुफ्त|मुफ़्त|தள்ளுபடி|ரீஃபண்ட்|டிஸ்கவுண்ட்|பணத்தை திருப்பி|இலவச", re.I),
     "return": re.compile(
-        r"\b(?:never ordered|(?:didn'?t|did not|haven'?t|not) (?:order|place|ordered)|cancel|return (?:it|this|the)|send (?:it )?back|take (?:it )?back|(?:don'?t|do not|no longer) (?:want|need)(?! to (?:pay|text|talk|wait|change)| the (?:sms|otp|code))"
+        r"\b(?:never ordered|(?:didn'?t|did not|haven'?t|not) (?:order|place|ordered)|cancel|return (?:it|this|the)|send (?:it )?back|take (?:it )?back|(?:don'?t|do not|no longer) (?:want|need)(?! to (?:pay|text|talk|wait|change)| the (?:sms|otp|code)| (?:cod|cash)\b)"
         r"|not interested|order (?:hi )?(?:nahi|nahin|nhi)|(?:nahi|nahin|nhi) chahiye|chahiye (?:hi )?(?:nahi|nahin|nhi)|(?:nahi|nahin|nhi) (?:mangwaya|mangaya)|wapas|vaapas|vendam)\b"
         r"|नहीं चाहिए|ऑर्डर (?:ही )?नहीं|नहीं (?:मंगवाया|मँगवाया|मंगाया)|रद्द|वापस|कैंसल|கேன்சல்|வேண்டாம்|ஆர்டர் செய்யவில்லை|ரத்து|திருப்பி|thirumba eduth", re.I),
     "prepaid": re.compile(
@@ -433,6 +463,16 @@ _ASKS = {
 }
 
 
+_NOT_ONLINE = re.compile(r"\b(?:not|no|don'?t|won'?t|can'?t|cannot)\s+(?:\w+\s+){0,3}(?:online|upi|link|card)\b|(?:online|upi|link|card)\s+(?:\w+\s+)?(?:nahi|nahin|nhi|mat|not)\b|ऑनलाइन (?:\S+ )?नहीं", re.I)
+
+
+def _away_then(text: str) -> tuple | None:
+    """The day and time of "I won't be home tomorrow evening". But "I am away, bring it on the 26th" names a time to come."""
+    for part in re.split(r"[,.;।!?]+", text):
+        if _AWAY.search(part) and (then := (find_day(part), find_slot(part))) != (None, None):
+            return then
+
+
 def by_rules(masked: str) -> Meaning:
     m = Meaning(lang=find_lang(masked))
     text = _GO_ON.sub(" ", _GREETING.sub(" ", masked))
@@ -449,13 +489,20 @@ def by_rules(masked: str) -> Meaning:
     if _ADDRESS_OK.search(text) and not _PART_WRONG.search(text):
         m.intents.discard("address")
         m.address_ok = not _ADDRESS_ASKED.search(text)
-    if "prepaid" in m.intents and "pay_cash" in m.intents:
+    if "prepaid" in m.intents and ("pay_cash" in m.intents or _NOT_ONLINE.search(text)):
         m.intents.discard("prepaid")
+        if "pay_cash" not in m.intents:
+            m.intents.add("no")
+    if _away_then(text):  # which time suits them is a question for them, not a guess for us
+        m.day = m.slot = None
+        m.intents.add("no")
     if (m.day or m.slot) and "return" not in m.intents:
         m.intents.add("reschedule")
+    more = _NO_CHANGE.sub(" ", text)
     if _ONLY_YES.match(text.strip()) or _YES.match(text.strip()):
-        m.intents.add("yes")
-    elif _NO.search(text) and not m.intents & {"return", "wrong_number"}:
+        if not ("?" in more or _TWIST.search(more) or _WAIT.search(more)):  # else it is neither a yes nor a no, so we ask again
+            m.intents.add("yes")
+    elif _NO.search(more) and not m.intents & {"return", "wrong_number"}:
         m.intents.add("no")
     _still_wants_it(m, text)
     if _PAID.search(text):
@@ -503,12 +550,12 @@ payment: paid or not, cash or online, how much, the payment link. reason: why it
 address: which address it goes to. order: what the item is, which brand, who we are
 other: any other question, such as opening or checking the box before paying, size, warranty, courier's name or number, returns policy
 
-day: the delivery day they want in the end. kal/कल/நாளை = tomorrow, parso/परसों/நாளை மறுநாள் = day_after_tomorrow. "kal nahi, parso" = day_after_tomorrow. A day they were away is not a delivery day. If they shift the day in our last question ("ek din baad" = one day later), give the shifted day. For "25 Dec" use day_of_month and fill the number, else 0. "none" if not said.
+day: the delivery day they want in the end. kal/कल/நாளை = tomorrow, parso/परसों/நாளை மறுநாள் = day_after_tomorrow. "kal nahi, parso" = day_after_tomorrow. A day they were away is not a delivery day. If they shift the day in our last question ("ek din baad" = one day later), give the shifted day. If they name a weekday, give that weekday: never work out how many days away it is. For "25 Dec" use day_of_month and fill the number, else 0. "none" if not said.
 slot: morning = before 12, afternoon/lunch = 12 to 4, evening/saayangalam = after 4. If only free after an hour, use the slot after it ("7 baje ke baad" = evening). "any" only if truly any time. "none" if not said.
 language: en, hi (Hindi script), hinglish (Hindi in English letters), ta (Tamil in any letters)."""
 
 # In order of use: model, how much it may "think", dollars per million tokens in and out.
-# On 16 hard messages kept aside (tests/eval_hard.py) all three get 16 right. The word rules get 2.
+# On 16 hard messages kept aside (tests/eval_hard.py) the first gets 16 right, the other two 15 or 16. The word rules get 4.
 # Qwen is a "preview" model that Groq may withdraw at short notice; the next one would then take over by itself.
 _MODELS = {
     "qwen/qwen3.8-27b": ("none", 0.80, 4.00),
@@ -574,7 +621,7 @@ def ask_ai(masked: str, context: str, http=httpx, models: tuple = ()) -> Meaning
 
 
 # Words that turn a simple request around: "not", "but", "after", "if", "until"
-_TWIST = words("not", "no", "nahi", "nahin", "nhi", "mat", "but", "par", "lekin", "after", "before", "baad", "pehle", "if", "agar", "till", "until", "tak", "except",
+_TWIST = words("don'?t", "won'?t", "can'?t", "cannot", "never", "busy", "away", "out", "bahar", "बाहर", "व्यस्त", "not", "no", "nahi", "nahin", "nhi", "mat", "but", "par", "lekin", "after", "before", "baad", "pehle", "if", "agar", "till", "until", "tak", "except",
                "or", "ya", "warna", "later", "नहीं", "मत", "लेकिन", "बाद", "पहले", "अगर", "या", "तक", "வேண்டாம்", "இல்லை", "ஆனால்", "பிறகு", "அல்லது", "வரை")
 _ASKING = words("when", "why", "how", "kab", "kyun", "kyu", "kaise", "but", "lekin", "if", "agar", "warna", "or", "ya", "कब", "क्यों", "अगर", "लेकिन", "या", "எப்போது", "ஏன்", "ஆனால்")
 
@@ -585,14 +632,14 @@ def _plain(m: Meaning, text: str) -> bool:
     if main == {"reschedule"}:
         days = sum(len(p.findall(text)) for name, p in _DAY_WORDS if name == m.day)
         times = {name for name, p in _SLOT_WORDS if p.search(text)}
-        body = re.sub(r"^.*(?:nahi tha|band tha|फ़ोन बंद था|எடுக்கவில்லை|missed the call|was travelling)[.,।]?", "", text, flags=re.I)
+        body = re.sub(r"^.*(?:nahi tha|band tha|फ़ोन बंद था|எடுக்கவில்லை|missed the call|was (?:travelling|busy|away|out))[.,।]?", "", text, flags=re.I)
         for _, p in _DAY_WORDS:  # the "after" in "day after tomorrow" is no twist
             body = p.sub("", body)
         return bool(m.day and days == 1 and times == {m.slot} and m.slot != "any" and size <= 14 and not _TWIST.search(body))
     if m.day or m.slot or len(main) != 1 or size > 10:
         return False
     if main == {"prepaid"}:
-        return not re.search(r"\b(?:paid|already|done|kiya|diya|gaya|or|ya)\b|(?:online|upi|link|card)\s+(?:\w+\s+)?(?:nahi|mat|not)|(?:not|no|don'?t)\s+(?:\w+\s+)?(?:online|upi|link|card)|ऑनलाइन (?:\S+ )?नहीं", text, re.I)
+        return not (_NOT_ONLINE.search(text) or re.search(r"\b(?:paid|already|done|kiya|diya|gaya|or|ya)\b", text, re.I))
     if main <= {"return", "discount"}:
         return "?" not in text and not _ASKING.search(text)
     return main <= {"abuse", "off_topic"} and not _ABOUT_ORDER.search(text)  # worried about the parcel, not rude
@@ -619,10 +666,14 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     masked = hide_places(seen)
     m = rules if simple else ask_ai(masked, context) or rules
     _still_wants_it(m, seen)
+    if m.source == "ai" and _away_then(seen) == (m.day, m.slot):  # the AI took the time to avoid for the time to come
+        m.day = m.slot = None
+        m.intents = m.intents - {"reschedule", "yes"} | {"no"}
     if m.intents <= {"off_topic", "order_question", "abuse", "discount", "opt_out"}:
         m.day = m.slot = None  # "who won today's match?" is not asking for delivery today
     m.lang = find_lang(bare) or (m.lang if m.source == "ai" and len(bare.split()) > 1 else None)  # one word such as "time?" is no reason to switch
     m.exact_hour = bool(m.slot and _HOUR.search(bare))
+    m.bare_no = bool(_BARE_NO.match(bare))
     m.address, m.address_ok = address, rules.address_ok and not address
     if address:
         m.intents = (m.intents - {"unclear", "no"}) | {"address"}

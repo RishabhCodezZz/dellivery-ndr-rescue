@@ -4,11 +4,12 @@ from datetime import timedelta
 import pytest
 import sqlalchemy as sa
 
-from app import main
+from app import main, understand as u
+from app.agent import Agent
 from app.db import Store, connect, conversations, messages
 from app.replies import T
 from app.tms import TmsUnavailable
-from app.understand import find_day, understand
+from app.understand import Meaning, find_day, understand
 from tests.test_agent import Chat, Feed, no_ai, taps  # noqa: F401  (no_ai switches the AI off for every test)
 from tests.test_hard_chats import actions, later
 from tests.test_web import NDR, staff, web  # noqa: F401
@@ -177,3 +178,134 @@ def test_a_database_error_does_not_show_private_details():
         store.create(NDR, {"lang": "en"}, "pilot", "secret-key", None)
     for private in ("9167021521", "Civil Lines", "Kavya", "secret-key"):
         assert private not in str(e.value)
+
+
+# ---------- found by the last check before going online ----------
+
+@pytest.mark.parametrize("text", ["don't send it back", "do not take it back", "wait, I don't want it cancelled", "I don't want my order returned", "cancel the return please", "maine cancel nahi kiya",
+                                  "वापस मत भेजो", "திருப்பி அனுப்ப வேண்டாம்", "yes deliver it", "haan mujhe chahiye", "ok bring it", "हाँ भेज दो", "ஆம் வேண்டும்"])
+def test_wanting_the_parcel_never_returns_it(text):
+    c = Chat("CUSTOMER_REFUSED")
+    c.say("No", text)
+    assert actions(c) == [] and c.status == "open"
+    c.say("tomorrow morning", "yes")
+    assert actions(c) == ["reattempt"]
+
+
+@pytest.mark.parametrize("text", ["வேண்டாம்", "nahi chahiye", "नहीं चाहिए", "vendam"])
+def test_a_bare_no_is_not_taken_as_a_return(text):
+    c = Chat("COD_NOT_READY")
+    assert "return" not in c.say(text) and "cancel" not in c.say("hmm") and actions(c) == []
+    c = Chat("CUSTOMER_REFUSED")
+    c.say("No", text)
+    assert actions(c) == []
+
+
+@pytest.mark.parametrize("text", ["I don't want to pay online", "no, I will not pay online"])
+def test_refusing_to_pay_online(text):
+    c = Chat("COD_NOT_READY")
+    assert "online" not in c.say(text)
+    c.say("tomorrow evening", "yes")
+    assert actions(c) == ["reattempt"]
+
+
+@pytest.mark.parametrize("text", ["Stop, I don't want this parcel", "STOP. I don't want it", "Stop. Return it", "I said STOP. Cancel the order", "ok stop", "stop bhai", "Stop bothering me", "stop calling me",
+                                  "remove me from your list", "बंद करो", "எனக்கு மெசேஜ் பண்ணாதீங்க", "do not call or message me", "don't send me any more messages", "don't ever text me again", "please never message me", "don't keep messaging me"])
+def test_a_stop_is_never_missed(text):
+    c = Chat()
+    c.say(text)
+    assert actions(c) == ["opt-out"] and c.status == "opted_out"
+
+
+@pytest.mark.parametrize("text", ["I don't understand your message", "I don't trust this message", "I don't read messages, come tomorrow evening", "you never message before coming", "Do not call just text me", "never mind the message",
+                                  "remove this number, use my new number", "don't message, call me", "please don't call, send message", "stop the return", "Stop, don't cancel my order", "stop, wait a minute", "Stop! that address is wrong", "stop at the gate", "stop wasting my time",
+                                  "Stop, you are wasting my time", "Stop! Wasting my time", "stop. baar baar message kyun", "stop, idiots"])
+def test_a_stop_is_never_invented(text):
+    c = Chat()
+    c.say(text)
+    assert actions(c) == [] and c.status != "opted_out"
+
+
+@pytest.mark.parametrize("text", ["ok wait", "ok let me check", "ok no", "yes but not tomorrow", "ok but not evening", "yes?", "சரி இல்லை"])
+def test_a_half_yes_saves_nothing(text):
+    c = Chat()
+    c.say("tomorrow evening", text)
+    assert actions(c) == []
+
+
+@pytest.mark.parametrize("text", ["yes please deliver", "ok send it", "haan bhej do", "yes, tomorrow evening", "Yes. Worst service", "yes, stupid people", "haan, bekaar service hai", "yes, call me before coming",
+                                  "ok no problem", "yes no issues", "haan koi dikkat nahi", "हाँ कोई दिक्कत नहीं", "ஆம், பிரச்சனை இல்லை"])
+def test_a_yes_with_more_words_is_still_a_yes(text):
+    c = Chat()
+    c.say("tomorrow evening", text)
+    assert c.booked == [("24", "evening")]
+
+
+@pytest.mark.parametrize("text", ["I won't be home tomorrow evening", "don't come tomorrow evening", "kal shaam main bahar hoon", "I am busy tomorrow evening", "can't do tomorrow evening", "कल शाम को मैं बाहर हूँ", "kal shaam ko ghar par nahi rahunga"])
+def test_being_away_is_not_a_wish_for_that_time(text):
+    c = Chat()
+    assert "24 December" not in c.say(text)
+    c = Chat()
+    c.say("tomorrow evening", "yes")
+    assert "booked for" not in c.say(text) and len(c.booked) == 1
+    c.say("friday morning", "yes")
+    assert c.booked[-1] == ("25", "morning")
+
+
+def test_the_ai_cannot_book_the_time_they_are_away(monkeypatch):
+    c = Chat()
+    c.say("tomorrow evening", "yes")
+    monkeypatch.setattr(u, "ask_ai", lambda *a: Meaning({"reschedule"}, day="tomorrow", slot="evening", source="ai"))
+    assert "booked for" not in c.say("I won't be home tomorrow evening") and len(c.booked) == 1
+
+
+def test_away_now_but_free_on_another_day():
+    c = Chat()
+    c.say("मैं बाहर हूँ, 26 तारीख को सुबह ले लूँगा", "हाँ")
+    assert c.booked == [("26", "morning")]
+
+
+def test_having_been_away_is_no_problem():
+    c = Chat()
+    c.say("I was busy, come tomorrow evening", "yes")
+    assert c.booked == [("24", "evening")]
+
+
+NEW = "Flat 3, MG Road, near City Mall, 400021"
+
+
+def saved_address(c):
+    return [(a["line1"], a["landmark"], a["pincode"]) for name, a in c.tms.writes if name == "address"][-1]
+
+
+def test_a_new_pincode_later_keeps_the_new_street():
+    c = Chat("ADDRESS_ISSUE")
+    c.say("Flat 3, MG Road, near City Mall, 400013", "yes", "sorry pincode is 400021", "yes")
+    assert saved_address(c) == ("Flat 3, MG Road", "City Mall", "400021")
+
+
+@pytest.mark.parametrize("fix, want", [
+    ("yes but landmark is Big Bazaar", ("Flat 3, MG Road", "Big Bazaar", "400021")), ("no, flat 4", ("flat 4, MG Road", "City Mall", "400021")),
+    ("no, pincode is 400013 not 400021", ("Flat 3, MG Road", "City Mall", "400013")), ("sahi pincode 400013 hai, 400021 nahi", ("Flat 3, MG Road", "City Mall", "400013")),
+    ("400013 instead of 400021", ("Flat 3, MG Road", "City Mall", "400013"))])
+def test_a_correction_changes_only_that_part(fix, want):
+    c = Chat("ADDRESS_ISSUE")
+    c.say(NEW, fix)
+    assert actions(c) == []
+    c.say("yes")
+    assert saved_address(c) == want
+
+
+def test_other_words_stay_out_of_the_address():
+    c = Chat("ADDRESS_ISSUE")
+    c.say(f"{NEW}, deliver on 25th evening", "yes")
+    assert saved_address(c) == ("Flat 3, MG Road", "City Mall", "400021") and c.booked == [("25", "evening")]
+    c = Chat("ADDRESS_ISSUE")
+    c.say(f"{NEW}, call me on 9876543210", "yes")
+    assert saved_address(c) == ("Flat 3, MG Road", "City Mall", "400021")
+
+
+def test_no_landmark():
+    c = Chat("ADDRESS_ISSUE")
+    c.say("Flat 3, MG Road, 400021", "landmark nahi hai", "yes")
+    assert saved_address(c) == ("Flat 3, MG Road", "-", "400021")
