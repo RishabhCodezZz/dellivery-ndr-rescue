@@ -26,9 +26,7 @@ About 18% of cash-on-delivery parcels fail on the first attempt. The desk calls 
 | Customer refused | 13% | Ask once, then return it |
 | Cash not ready | 12% | Switch to online payment |
 
-- 87% did not start with a refusal, so a chat has a fair chance of saving them.
-- 51% are already on the second attempt, so speed matters.
-- 31% have no saved language. We guess from the city, then copy how the customer writes.
+87% did not start with a refusal, so a chat has a fair chance of saving them. 51% are already on the second attempt, so there is little time left. 31% have no saved language: we guess from the city, then copy how the customer writes.
 
 ## How we will measure success
 
@@ -48,13 +46,9 @@ If the RTO rate is counted per failed delivery, going from 31% to 24% means 70 f
 
 **In the pilot:** chat in English, Hinglish, Hindi and Tamil; a new day and time, a corrected address, online payment or a return; one reminder, then the desk takes over; STOP respected for good; angry chats ended politely; a staff screen with every chat, its timeline and takeover.
 
-**Not in the pilot:**
-- Real WhatsApp or SMS. The chat is a web page for now, and **a real channel must be added before we can reach real customers**.
-- Discounts, refunds or compensation of any kind.
-- Exact delivery hours. The TMS only takes morning, afternoon or evening.
-- Prepaid orders, which are not in the data we were given.
+**Not in the pilot:** discounts, refunds or compensation; exact delivery hours, because the TMS only takes morning, afternoon or evening; prepaid orders, which are not in the data we were given; real WhatsApp or SMS. The chat is a web page for now, and **a real channel must be added before we can reach real customers**.
 
-**Main design choice:** the AI only reads what the customer means. Our code checks the rules, asks for one "yes" and saves. We wrote every automatic reply in advance, so the AI cannot promise a discount.
+**Main design choice:** the AI only works out what the customer means. Our code checks the rules, asks for one "yes" and saves. We wrote every automatic reply in advance, so the AI cannot promise a discount.
 
 ## Risks
 

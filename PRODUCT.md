@@ -7,8 +7,8 @@
 web
 
 ## Users
-- **Customers** in India whose cash-on-delivery parcel failed, on a phone, often mid-task, writing English, Hinglish, Hindi or Tamil. Many are older; some are angry.
-- **NDR desk staff** (40 people in Gurugram, on laptops all day). They look through many chats, find the ones that need a person, and step in.
+- **Customers** in India whose cash-on-delivery parcel failed, on a phone, often mid-task, writing English, Hinglish, Hindi or Tamil. Some are older, some are angry.
+- **NDR desk staff** (40 people in Gurugram). They look through many chats, find the ones that need a person, and step in.
 - **Head of operations**, who wants to know how many parcels were rescued, how fast and at what cost.
 - **Contest judges**, who open the first page and want to understand and try the product quickly.
 
@@ -16,7 +16,7 @@ web
 When a delivery fails, message the customer, agree on one fix (new day and time, corrected address, online payment, or return) and save it in Dellivery's TMS before the courier's next run.
 
 ## Positioning
-The AI only reads what the customer means. Our code decides what is allowed, asks for one "yes" and saves. We wrote every automatic sentence in advance.
+The AI only works out what the customer means. Our code decides what is allowed, asks for one "yes" and saves. We wrote every automatic sentence in advance.
 
 ## Operating Context
 - Three pages and a login: `/` (explain and try it), `/chat/{id}` (customer), `/ops` (Admin access, behind the `/login` page).
@@ -34,7 +34,7 @@ The AI only reads what the customer means. Our code decides what is allowed, ask
 Name: Dellivery (spelled this way in the brief). No logo was supplied.
 
 ## Evidence on Hand
-- 2,000 sample NDR events and 300 sample chats in `pilot-pack/extracted/`.
+- 300 sample chats in `pilot-pack/extracted/`. The same pack had 2,000 sample NDR events; that file is not in this repository.
 - Client-stated figures: 18% of COD parcels fail first time; the desk reaches about 35%; a return costs INR 150 to 200; RTO goal 31% to below 24%.
 - We have no testimonials or real rescue results. Do not invent any.
 
