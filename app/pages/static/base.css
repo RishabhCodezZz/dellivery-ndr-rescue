@@ -1,0 +1,61 @@
+/* Shared by all four pages: letters, colours, icons.
+   All three font files must declare the same weights, or the browser uses only one of them. */
+@font-face{font-family:Desk;src:url(sans-latin.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Desk;src:url(sans-devanagari.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+900-97F,U+1CD0-1CF9,U+25CC,U+A830-A839,U+A8E0-A8FF}
+@font-face{font-family:Desk;src:url(sans-tamil.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+B82-BFA,U+20B9}
+
+:root{
+  color-scheme:light;
+  --low:#f3f8fb;--card:#ffffff;--raised:#edf3f8;--hover:#dde9f4;--line:#dce6ee;--edge:#74889f;--edge-soft:#a9bccf;--scroll:#b9c9d8;
+  --ink:#10294a;--soft:#50647d;--lead:#3d5472;--about:#34506f;
+  --go:#1c5fc4;--go-soft:#dcebfb;--on:#ffffff;--on-soft:#dce9fc;  /* blue: the customer's own words, icons, and who needs a person */
+  --press:#10294a;--press-hover:#1d3f6d;--on-press:#ffffff;--press-icon:#a9d3fb;  /* navy: what you press and what is chosen */
+  --bad:#b3261e;
+  --sky:#cbe3f9;--sky-top:#bbdbf8;--sky-low:#dcedfb;
+  --frame:#10294a;  /* the example phone */
+  --lift:0 1px 2px #10294a0d,0 8px 24px #10294a14;
+  --out:cubic-bezier(.23,1,.32,1);
+}
+/* The same names at night. Light and dark swap places, so what you press is pale and the customer's blue gets lighter. */
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --low:#0b1626;--card:#172a45;--raised:#23395a;--hover:#294368;--line:#2c4363;--edge:#7088a5;--edge-soft:#4b6382;--scroll:#3f5776;
+  --ink:#e9f1fa;--soft:#a7bad0;--lead:#bccde1;--about:#bccde1;
+  --go:#86b9f7;--go-soft:#1d3a60;--on:#0b1626;--on-soft:#1c3657;
+  --press:#e4eefa;--press-hover:#c9dcf2;--on-press:#10294a;--press-icon:#1c5fc4;
+  --bad:#ff9d94;
+  --sky:#21416a;--sky-top:#0a1526;--sky-low:#10233d;
+  --frame:#050c17;
+  --lift:0 1px 2px #0000004d,0 8px 24px #00000040;
+}
+*{box-sizing:border-box}
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;accent-color:var(--go);background:var(--low)}
+body{margin:0;background:var(--low);color:var(--ink);font-family:Desk,"Nirmala UI",system-ui,sans-serif;line-height:1.45;caret-color:var(--go)}
+h1,h2,h3,p{margin:0;text-wrap:balance}
+p{text-wrap:pretty}
+button,input,select{font:inherit;color:inherit}
+button,a,label,select{touch-action:manipulation}
+button{cursor:pointer;user-select:none;-webkit-user-select:none}
+a{color:inherit;text-underline-offset:.25em;text-decoration-thickness:1px;text-decoration-color:var(--edge)}
+::selection{background:var(--go);color:var(--on)}
+::placeholder{color:var(--soft);opacity:1}
+:focus-visible{outline:3px solid var(--go);outline-offset:3px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.icon{width:1.3em;height:1.3em;flex:none;fill:none;stroke:currentColor}
+
+/* Moon in the light, sun in the dark. theme.js does the switching. */
+.theme[aria-label]{width:44px;height:44px;flex:none;display:grid;place-items:center;padding:0;border:0;border-radius:12px;background:none}
+.theme .icon{width:24px;height:24px}
+:root[data-theme=dark] .moon,:root:not([data-theme=dark]) .sun{display:none}
+
+/* The small icon that says why a delivery failed. --s is its size. */
+.mark{--s:44px;width:var(--s);height:var(--s);flex:none;border-radius:10px;display:grid;place-items:center;color:var(--go);background:var(--go-soft)}
+.mark svg{width:52%;height:52%;fill:none;stroke:currentColor}
+
+@media(prefers-reduced-motion:no-preference){
+  @view-transition{navigation:auto}
+  ::view-transition-old(root),::view-transition-new(root){animation-duration:.2s}
+  .fading *{transition:none!important}  /* no button changes colour on its own meanwhile */
+  .fading::view-transition-old(root),.fading::view-transition-new(root){animation-duration:.45s;animation-timing-function:ease-in-out}
+}

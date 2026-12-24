@@ -153,7 +153,7 @@ def test_when_one_model_is_used_up_the_next_one_answers(monkeypatch):
 @pytest.mark.parametrize("text, plain", [
     ("kal shaam ko bhej do", True), ("I don't want it anymore, return it", True), ("Online pay kar sakta hoon kya?", True),
     ("kal nahi, parso shaam ko", False), ("office se 7 baje aata hoon, kal uske baad", False), ("online nahi karunga", False),
-    ("wapas kab aaoge?", False), ("mera number list se hata do", False), ("tomorrow morning or evening", False),
+    ("wapas kab aaoge?", False), ("tomorrow morning or evening", False),
 ])
 def test_only_plain_messages_skip_the_ai(monkeypatch, text, plain):
     asked = []

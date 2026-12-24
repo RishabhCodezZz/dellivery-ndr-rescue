@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" id="CUSTOMER_NOT_REACHABLE" viewBox="0 0 64 64"><path d="M14 10h11l5 14-7 5a30 30 0 0 0 12 12l5-7 14 5v11c0 3-2 5-5 5C29 55 9 35 9 15c0-3 2-5 5-5z"/></symbol>
+<symbol fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" id="ADDRESS_ISSUE" viewBox="0 0 64 64"><path d="M32 57S12 38 12 25a20 20 0 0 1 40 0c0 13-20 32-20 32z"/><circle cx="32" cy="25" r="7"/></symbol>
+<symbol fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" id="COD_NOT_READY" viewBox="0 0 64 64"><rect x="6" y="17" width="52" height="31" rx="4"/><circle cx="32" cy="32.5" r="8"/></symbol>
+<symbol fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" id="FUTURE_DELIVERY_REQUESTED" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24"/><path d="M32 17v16l10 7"/></symbol>
+<symbol fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" id="CUSTOMER_REFUSED" viewBox="0 0 64 64"><path d="M22 12 9 25l13 13M10 25h28a14 14 0 0 1 0 28H24"/></symbol>
+<symbol fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" id="tick" viewBox="0 0 64 64"><path d="m12 34 14 14 27-31"/></symbol>
+<symbol fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" id="send" viewBox="0 0 64 64"><path d="M32 54V11M14 28l18-18 18 18"/></symbol>
+<symbol fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" id="back" viewBox="0 0 64 64"><path d="M54 32H11M28 14 10 32l18 18"/></symbol>
+<symbol fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" id="moon" viewBox="0 0 64 64"><path d="M54 38A23 23 0 1 1 26 10a18 18 0 0 0 28 28z"/></symbol>
+<symbol fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" id="sun" viewBox="0 0 64 64"><circle cx="32" cy="32" r="11"/><path d="M32 6v6M32 52v6M6 32h6M52 32h6M13.6 13.6l4.3 4.3M46.1 46.1l4.3 4.3M50.4 13.6l-4.3 4.3M17.9 46.1l-4.3 4.3"/></symbol>
+</defs></svg>

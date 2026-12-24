@@ -1,11 +1,17 @@
 """Notebook: remembers every conversation, message and event.
 
-Postgres on Render, a local file while developing. The same code works with both.
+Postgres online, a local file while developing. The same code works with both.
+It also holds what several copies of the site must share: who is busy with which chat, and the counters.
 """
+import hashlib
 import json
 import os
 import statistics
+import threading
+import time
 import uuid
+from collections import defaultdict
+from contextlib import contextmanager
 from datetime import datetime
 
 import sqlalchemy as sa
@@ -51,23 +57,98 @@ events = sa.Table(  # the timeline. No phone numbers or addresses in here.
     sa.Column("at", sa.DateTime(timezone=True), nullable=False),
 )
 
+notes = sa.Table("notes", meta, sa.Column("name", sa.String, primary_key=True))  # things to remember after a restart
+facts = sa.Table("facts", meta, sa.Column("name", sa.String, primary_key=True), sa.Column("value", sa.Text, nullable=False))  # the same, with a value
+turns = sa.Table(  # who used a limited thing, and when: TMS requests, demo chats, login tries
+    "turns", meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("name", sa.String, index=True, nullable=False),
+    sa.Column("at", sa.Float, nullable=False),
+)
+
+
+def _lock_number(name: str) -> int:
+    return int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], signed=True)
+
 
 def connect(url: str | None = None) -> sa.Engine:
-    url = url or os.getenv("DATABASE_URL") or "sqlite:///ndr.db"
+    url = url or os.getenv("DATABASE_URL") or ""
+    if not url and os.getenv("VERCEL"):  # a local file would vanish there, and every chat with it
+        raise RuntimeError("Set DATABASE_URL to the Postgres address")
+    url = url or "sqlite:///ndr.db"
     url = url.replace("postgres://", "postgresql://", 1).replace("postgresql://", "postgresql+psycopg://", 1)
     extra = {}
     if url.startswith("sqlite"):
         extra["connect_args"] = {"check_same_thread": False}
         if url == "sqlite://":  # in memory, for tests
             extra["poolclass"] = sa.StaticPool
+    else:
+        extra["connect_args"] = {"prepare_threshold": None}  # hosted databases share connections, which breaks prepared statements
     engine = sa.create_engine(url, pool_pre_ping=True, **extra)
-    meta.create_all(engine)
+    with engine.begin() as c:
+        if engine.dialect.name == "postgresql":  # two copies starting together must not both create the tables
+            c.execute(sa.select(sa.func.pg_advisory_xact_lock(_lock_number("tables"))))
+        meta.create_all(c)
     return engine
 
 
 class Store:
     def __init__(self, engine: sa.Engine):
         self.engine = engine
+        self._here = defaultdict(threading.Lock)
+        # Locks keep a connection busy while they are held, so they get their own: else waiting chats could use up all of them
+        self._lock_engine = sa.create_engine(engine.url, pool_pre_ping=True, max_overflow=40, connect_args={"prepare_threshold": None}
+                                             ) if engine.dialect.name == "postgresql" else None
+
+    # ---------- shared by all copies of the site ----------
+
+    @contextmanager
+    def lock(self, name: str, wait: bool = True):
+        """Only one at a time, over all copies of the site. Gives True, or False if someone else has it and we don't wait.
+
+        Postgres lets go by itself when the transaction ends, also when a copy is killed halfway.
+        """
+        here = self._here[name]
+        if not here.acquire(blocking=wait):
+            yield False
+            return
+        try:
+            if self._lock_engine is None:
+                yield True
+                return
+            with self._lock_engine.begin() as c:
+                if wait:
+                    c.execute(sa.select(sa.func.pg_advisory_xact_lock(_lock_number(name))))
+                    yield True
+                else:
+                    yield c.execute(sa.select(sa.func.pg_try_advisory_xact_lock(_lock_number(name)))).scalar()
+        finally:
+            here.release()
+
+    def take_turn(self, name: str, limit: int, window: float) -> float:
+        """Count one use if there were fewer than `limit` in the last `window` seconds. Gives 0, or how many seconds to wait."""
+        t = turns.c
+        with self.lock(f"turns:{name}"), self.engine.begin() as db:
+            now = time.time()
+            db.execute(turns.delete().where(t.name == name, t.at <= now - window))
+            used, oldest = db.execute(sa.select(sa.func.count(), sa.func.min(t.at)).where(t.name == name)).one()
+            if used < limit:
+                db.execute(turns.insert().values(name=name, at=now))
+                return 0.0
+            return max(oldest + window - now, 0.01)
+
+    def forget_turns(self, name: str):
+        with self.engine.begin() as db:
+            db.execute(turns.delete().where(turns.c.name == name))
+
+    def fact(self, name: str) -> str | None:
+        with self.engine.begin() as db:
+            return db.execute(sa.select(facts.c.value).where(facts.c.name == name)).scalar()
+
+    def set_fact(self, name: str, value: str):
+        with self.lock(f"fact:{name}"), self.engine.begin() as db:
+            if not db.execute(facts.update().where(facts.c.name == name).values(value=value)).rowcount:
+                db.execute(facts.insert().values(name=name, value=value))
 
     def create(self, ndr: dict, state: dict, source: str, tms_key: str, at: datetime) -> dict:
         who = ndr.get("customer") or {}
@@ -118,12 +199,33 @@ class Store:
         with self.engine.begin() as db:
             return db.execute(sa.select(c.id).where(same, c.status == "opted_out")).first() is not None
 
+    def older(self, conv: dict) -> list[str]:
+        """Our earlier chats about the same parcel that were not stopped."""
+        c = conversations.c
+        with self.engine.begin() as db:
+            return list(db.execute(sa.select(c.id).where(c.awb == conv["awb"], c.source == conv["source"], c.id != conv["id"], c.status != "opted_out")).scalars())
+
     def by_ndr(self, ndr_id: str) -> str | None:
         c = conversations.c
         with self.engine.begin() as db:
             return db.execute(sa.select(c.id).where(c.ndr_id == ndr_id, c.source == "pilot")).scalar()
 
+    def remembers(self, name: str) -> bool:
+        with self.engine.begin() as db:
+            return db.execute(sa.select(notes).where(notes.c.name == name)).first() is not None
+
+    def remember(self, name: str):
+        with self.lock(f"note:{name}"):
+            if not self.remembers(name):
+                with self.engine.begin() as db:
+                    db.execute(notes.insert().values(name=name))
+
     # ---------- for the staff screen ----------
+
+    def timeline(self, awb: str) -> list[dict]:
+        """Everything that happened to a parcel, also when it failed twice and had two chats."""
+        with self.engine.begin() as db:
+            return [dict(r) for r in db.execute(sa.select(events).where(events.c.awb == awb).order_by(events.c.id)).mappings()]
 
     def _filters(self, source: str, status: str = "", reason: str = "", lang: str = "", brand: str = "", search: str = "") -> list:
         c, out = conversations.c, []
@@ -136,11 +238,16 @@ class Store:
         return out
 
     def search(self, limit: int = 50, offset: int = 0, **filters) -> list[dict]:
-        c = conversations.c
-        needs_person_first = sa.case((c.status == "staff", 0), (c.status == "human", 1), else_=2)
+        c, m = conversations.c, messages.c
+        rank = sa.case((c.status == "staff", 0), (c.status == "no_reply", 1), (c.status == "human", 2), else_=3)
+        waiting = sa.case((rank < 2, c.updated_at))  # who needs a person: longest wait first. All others: newest first
+        last_sender = sa.select(m.sender).where(m.conversation_id == c.id).order_by(m.id.desc()).limit(1).scalar_subquery()
+        e = events.c  # why a person is needed: the newest reason we wrote down
+        why = sa.select(sa.case((e.kind == "tms_unavailable", "TMS not answering"), else_=e.detail)).where(
+            e.conversation_id == c.id, e.kind.in_(("handed_to_staff", "tms_unavailable"))).order_by(e.id.desc()).limit(1).scalar_subquery()
         with self.engine.begin() as db:
-            rows = db.execute(sa.select(c.id, c.awb, c.status, c.brand, c.reason, c.customer, c.lang, c.source, c.updated_at)
-                              .where(*self._filters(**filters)).order_by(needs_person_first, c.updated_at.desc(), c.id).limit(limit).offset(offset))
+            rows = db.execute(sa.select(c.id, c.awb, c.status, c.brand, c.reason, c.customer, c.lang, c.source, c.updated_at, last_sender.label("last_sender"), why.label("why"))
+                              .where(*self._filters(**filters)).order_by(rank, waiting, c.updated_at.desc(), c.id).limit(limit).offset(offset))
             return [dict(r) for r in rows.mappings()]
 
     def numbers(self, source: str) -> dict:
@@ -153,9 +260,8 @@ class Store:
             replied = db.execute(sa.select(sa.func.count(sa.distinct(m.conversation_id))).where(m.sender == "customer", m.conversation_id.in_(ours))).scalar()
             cost = db.execute(sa.select(sa.func.coalesce(sa.func.sum(events.c.cost_usd), 0)).where(events.c.conversation_id.in_(ours))).scalar()
             times = db.execute(sa.select(c.created_at, c.resolved_at).where(*self._filters(source), c.resolved_at.is_not(None))).all()
-            saved = [events.c.kind.in_(("reattempt_booked", "address_updated", "switched_to_online_payment")), events.c.conversation_id.in_(ours)]
-            rescued = db.execute(sa.select(sa.func.count(sa.distinct(events.c.conversation_id))).join(conversations, c.id == events.c.conversation_id)
-                                 .where(*saved, c.status != "returned")).scalar()
+            # Rescued = a new delivery is booked in the TMS. A new address alone brings no courier.
+            rescued = db.execute(sa.select(sa.func.count()).where(*self._filters(source), c.state.not_like('%"booked": null%'))).scalar()
         rupees = float(cost) * float(os.getenv("USD_INR") or 90)
         return {"total": sum(by_status.values()), "by_status": by_status, "contacted": contacted, "replied": replied,
                 "resolved": len(times), "rescued": rescued, "rescued_pct": round(100 * rescued / contacted, 1) if contacted else None,

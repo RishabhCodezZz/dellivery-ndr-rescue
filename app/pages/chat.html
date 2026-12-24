@@ -1,85 +1,173 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#cbe3f9" data-light="#cbe3f9" data-dark="#21416a">
 <title>Dellivery chat</title>
+<link rel="icon" href="/static/icon.svg?v=2" type="image/svg+xml">
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/base.css">
 <style>
-*{box-sizing:border-box}
-html,body{height:100%}
-body{margin:0;background:#d9dbd5;color:#1d2a26;font:16px/1.45 system-ui,"Nirmala UI",sans-serif}
-#phone{height:100dvh;max-width:520px;margin:auto;display:flex;flex-direction:column;background:#ece5dc}
-header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#0b5c50;color:#fff}
-header i{width:40px;height:40px;flex:none;border-radius:50%;background:#fff;color:#0b5c50;display:grid;place-items:center;font:700 18px system-ui}
-header b{display:block;line-height:1.2}header small{color:#cfe6e1}
-#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px;margin:0;list-style:none}
-#log li{max-width:84%;padding:8px 12px 6px;border-radius:10px;background:#fff;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 1px #0002}
-#log li.customer{align-self:flex-end;background:#d7f5c8}
-#log time{display:block;text-align:right;font-size:12px;color:#5d6b66;margin-top:2px}
-#log li b{display:block;font-size:13px;color:#0b5c50}
-#log li.typing{color:#5d6b66}
-#note{margin:0;padding:6px 16px;text-align:center;font-size:14px;color:#7a2413;min-height:0}
-#note:empty{display:none}
-form{display:flex;gap:8px;padding:10px 12px;background:#f4f1ec}
-input{flex:1;min-width:0;min-height:48px;padding:0 18px;border:1px solid #a9afa9;border-radius:24px;font:inherit;background:#fff;color:inherit}
-button{width:48px;height:48px;flex:none;border:0;border-radius:50%;background:#0b7a69;color:#fff;cursor:pointer;display:grid;place-items:center}
-button:hover{background:#096456}button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:3px solid #2e5aa8;outline-offset:2px}
+html{overscroll-behavior:none}
+body{height:100dvh;font-size:18px;overscroll-behavior:none}
+#phone{height:100%;max-width:600px;margin:auto;display:flex;flex-direction:column;background:var(--card);overflow:hidden}
+header{display:flex;align-items:center;gap:12px;padding:calc(16px + env(safe-area-inset-top,0px)) 20px 16px;background:var(--sky)}
+header img{width:44px;height:44px;flex:none}
+h1{font-size:24px;line-height:1.15;font-weight:600}
+header div{flex:1;min-width:0}
+#about{color:var(--about);font-size:16px;line-height:1.35}
+
+#booked{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);transition:opacity .25s var(--out),transform .25s var(--out)}
+#booked .icon{width:24px;height:24px;order:2;color:var(--go)}
+#booked p{font-size:16px;line-height:1.35;color:var(--soft)}
+#booked b{display:block;font-size:20px;line-height:1.25;font-weight:600;color:var(--ink)}
+
+#log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:transparent transparent;scrollbar-width:thin;padding:20px;display:flex;flex-direction:column;gap:8px;margin:0;list-style:none;outline:none}
+#log:hover,#log:focus-visible{scrollbar-color:var(--scroll) transparent}  /* the bar shows only while the mouse is on the messages */
+#log li{max-width:86%;padding:12px 16px;border-radius:16px;background:var(--raised);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
+#log li:first-child{margin-top:auto}
+#log li.customer{align-self:flex-end;background:var(--go);color:var(--on)}
+#log li.customer::selection{background:var(--on);color:var(--go)}
+#log li.customer+li:not(.customer),#log li:not(.customer)+li.customer{margin-top:8px}
+#log time{display:block;font-size:14px;line-height:1.2;margin-top:4px;color:var(--soft)}
+#log li.customer time{color:var(--on-soft);text-align:right}
+#log li.staff{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--go)}
+#log li b{display:block;font-size:16px;font-weight:600;color:var(--go)}
+#log li.typing{display:flex;gap:6px;padding:16px}
+.typing i{width:8px;height:8px;border-radius:50%;background:var(--soft);animation:wait 1.1s ease-in-out infinite}
+.typing i:nth-of-type(2){animation-delay:.15s}.typing i:nth-of-type(3){animation-delay:.3s}
+@keyframes wait{0%,60%,100%{opacity:.3}30%{opacity:1}}
+
+#note{padding:12px 20px;text-align:center;font-weight:600;color:var(--bad)}
+#note:empty{display:none}#note.calm{color:var(--soft);font-weight:400;padding-bottom:20px}
+#choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;padding:4px 20px 20px}
+#choices:empty{display:none}
+#choices button{min-height:52px;padding:8px 16px;border:1px solid var(--edge-soft);border-radius:12px;background:var(--card);color:var(--ink);font-weight:600;font-size:18px;line-height:1.25;transition:transform .14s var(--out),opacity .2s var(--out),background-color .14s,color .14s}
+#choices button.yes{background:var(--press);border-color:var(--press);color:var(--on-press)}
+#choices button:active{transform:scale(.97)}#choices button:not(.yes):active{background:var(--go-soft)}
+#choices.sent{pointer-events:none}#choices.sent button{opacity:0;transition-duration:.12s}
+#choices button:nth-child(2){transition-delay:0s,.04s,0s,0s}#choices button:nth-child(3){transition-delay:0s,.07s,0s,0s}#choices button:nth-child(4){transition-delay:0s,.09s,0s,0s}
+
+form{display:flex;gap:8px;padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+input{flex:1;min-width:0;height:52px;padding:0 16px;border:1px solid var(--edge);border-radius:12px;background:var(--card)}
+input:focus-visible{outline-offset:0;outline-width:2px}
+form button{width:52px;height:52px;flex:none;border:0;border-radius:12px;background:var(--press);color:var(--on-press);display:grid;place-items:center;transition:transform .14s var(--out),background-color .14s}
+form button:active{transform:scale(.95)}
+form button .icon{width:24px;height:24px}
+@media(hover:hover) and (pointer:fine){header .theme:hover,#choices button:hover{background:var(--go-soft)}#choices button.yes:hover,form button:hover{background:var(--press-hover)}}
+form.busy button,form.busy button:hover{background:var(--edge);transform:none}  /* a reply is on its way */
+/* New messages rise in. The ones already there when the page opens do not. */
+.ready li{transition:opacity .22s var(--out),transform .22s var(--out)}
+@starting-style{
+  .ready li,#choices button,.ready #booked{opacity:0;transform:translateY(8px)}
+  .ready li.typing{transform:none}
+}
+@media(prefers-reduced-motion:reduce){
+  @starting-style{.ready li,#choices button,.ready #booked{transform:none}}
+  .typing i{animation:none}#choices button:active,form button:active{transform:none}
+}
+@media(min-width:640px) and (min-height:560px){body{padding-block:24px}#phone{border-radius:20px;box-shadow:var(--lift),0 0 0 1px var(--line)}}
+@media(max-height:420px){header{padding-block:6px}header img{width:32px;height:32px}h1{font-size:18px}#booked{padding-block:6px}#booked p span{display:none}}
 </style>
 </head>
 <body>
-<div id="phone">
-  <header><i aria-hidden="true">D</i><div><b>Dellivery</b><small id="about">Delivery help</small></div></header>
-  <ul id="log" aria-live="polite" aria-label="Messages"></ul>
+<main id="phone">
+  <header><img src="/static/icon.svg?v=2" alt=""><div><h1>Dellivery</h1><p id="about">Delivery help</p></div><button type="button" class="theme" aria-label="Dark mode" aria-pressed="false"><svg class="icon" aria-hidden="true"><use class="moon" href="/static/marks.svg#moon"/><use class="sun" href="/static/marks.svg#sun"/></svg></button></header>
+  <div id="booked" hidden><svg class="icon" aria-hidden="true"><use href="/static/marks.svg#tick"/></svg><p><span id="booked-label"></span><b id="booked-day"></b></p></div>
+  <ul id="log" aria-live="polite" aria-label="Messages" tabindex="-1"></ul>
   <p id="note" role="alert"></p>
+  <div id="choices" role="group" aria-label="Quick answers"></div>
   <form id="form">
-    <input id="text" aria-label="Your message" placeholder="Type a message" maxlength="1000" autocomplete="off" autofocus>
-    <button aria-label="Send"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5v6.6L15 12 3 13.9z"/></svg></button>
+    <input id="text" aria-label="Your message" placeholder="Type a message" maxlength="1000" autocomplete="off" enterkeyhint="send">
+    <button aria-label="Send"><svg class="icon" aria-hidden="true"><use href="/static/marks.svg#send"/></svg></button>
   </form>
-</div>
+</main>
 <script>
-const $ = id => document.getElementById(id), url = "/api/chat/" + location.pathname.split("/").pop();
-let shown = "", sending = null;
+const $ = id => document.getElementById(id), cid = location.pathname.split("/").pop(), url = "/api/chat/" + cid;
+const WORDS = {
+  en: {dark: "Dark mode", type: "Type a message", about: b => `About your ${b} order`, booked: "Your delivery is booked", failed: "Not sent. Check your connection and try again.", stopped: "You asked us to stop, so we will not message you again."},
+  hinglish: {dark: "Dark mode", type: "Message likhein", about: b => `Aapke ${b} order ke baare mein`, booked: "Aapki delivery book hai", failed: "Message nahi gaya. Internet dekhkar phir koshish karein.", stopped: "Aapne rukne ko kaha, isliye hum aur message nahi bhejenge."},
+  hi: {dark: "डार्क मोड", type: "संदेश लिखें", about: b => `आपके ${b} ऑर्डर के बारे में`, booked: "आपकी डिलीवरी बुक है", failed: "संदेश नहीं गया। इंटरनेट देखकर फिर कोशिश करें।", stopped: "आपने रुकने को कहा, इसलिए हम और संदेश नहीं भेजेंगे।"},
+  ta: {dark: "டார்க் மோட்", type: "செய்தி எழுதுங்கள்", about: b => `உங்கள் ${b} ஆர்டர் பற்றி`, booked: "உங்கள் டெலிவரி பதிவாகியுள்ளது", failed: "செய்தி அனுப்பப்படவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயலவும்.", stopped: "நீங்கள் நிறுத்தச் சொன்னதால், இனி செய்தி அனுப்ப மாட்டோம்."},
+};
+let sending = null, last = null, drawn = [], taps = "", atEnd = true, offline = false;
 
 function bubble(m) {
   const li = document.createElement("li");
   li.className = m.sender;
+  if (m.sender === "typing") li.innerHTML = '<span class="sr">typing…</span><i></i><i></i><i></i>';
   if (m.sender === "staff") li.append(Object.assign(document.createElement("b"), {textContent: "Dellivery team"}));
-  li.append(m.text);
-  if (m.at) li.append(Object.assign(document.createElement("time"), {textContent: new Date(m.at).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}));
+  if (m.text) li.append(m.text);
   return li;
 }
-function draw(data) {
-  $("about").textContent = `About your ${data.brand} order`;
-  const list = sending ? [...data.messages, {sender: "customer", text: sending}, {sender: "agent typing", text: "typing…"}] : data.messages;
-  const now = JSON.stringify(list);
-  if (now === shown) return;
-  shown = now;
-  $("log").replaceChildren(...list.map(bubble));
-  $("log").scrollTop = $("log").scrollHeight;
+function draw() {
+  const words = WORDS[last.lang] || WORDS.en, log = $("log");
+  document.documentElement.lang = {hi: "hi", ta: "ta"}[last.lang] || "en";
+  $("about").textContent = words.about(last.brand);
+  document.querySelector(".theme").setAttribute("aria-label", words.dark); $("text").placeholder = words.type; $("text").setAttribute("aria-label", words.type);
+  $("booked").hidden = !last.booked;
+  if (last.booked) { $("booked-label").textContent = words.booked; $("booked-day").textContent = `${last.booked.day}, ${last.booked.slot}`; }
+
+  const list = sending ? [...last.messages, {sender: "customer", text: sending}, {sender: "typing"}] : last.messages;
+  const follow = atEnd || sending;  // someone reading older messages is not pulled away
+  const keys = list.map(m => m.sender + m.text);
+  let same = 0;
+  while (same < keys.length && keys[same] === drawn[same]) same++;  // keep what is on screen, add only what is new
+  while (log.children.length > same) log.lastChild.remove();
+  log.append(...list.slice(same).map(bubble));
+  list.forEach((m, i) => {
+    if (m.at && !log.children[i].querySelector("time"))
+      log.children[i].append(Object.assign(document.createElement("time"), {textContent: new Date(m.at).toLocaleTimeString("en-IN", {hour: "numeric", minute: "2-digit"})}));
+  });
+  drawn = keys;
+
+  const choices = last.stopped ? [] : last.choices, now = JSON.stringify([choices, last.messages.length]);
+  $("choices").classList.toggle("sent", !!sending); $("form").classList.toggle("busy", !!sending);
+  if (!sending && now !== taps) {
+    taps = now;
+    $("choices").replaceChildren(...choices.map(text => {
+      const b = Object.assign(document.createElement("button"), {type: "button", textContent: text, className: choices.length === 2 && text === choices[0] ? "yes" : ""});
+      b.onclick = () => { log.focus({preventScroll: true}); send(text); };
+      return b;
+    }));
+  }
+  if (last.stopped) { $("form").hidden = true; $("note").className = "calm"; $("note").textContent = words.stopped; }
+  if (follow) log.scrollTop = log.scrollHeight;
+  requestAnimationFrame(() => $("phone").classList.add("ready"));
 }
-let last = {brand: "", messages: []};
 async function load() {
   if (sending) return;
   const r = await fetch(url);
-  if (r.status === 404) { $("note").textContent = "This chat link is not valid."; $("text").disabled = true; return; }
-  if (r.ok && !sending) draw(last = await r.json());
+  if (r.status === 404) { $("note").textContent = "This chat link is not valid. Please open the link from our message again."; $("form").hidden = true; clearInterval(timer); return; }
+  if (r.ok) { const data = await r.json(); if (offline) { offline = false; $("note").textContent = ""; } if (!sending) { last = data; draw(); } }
 }
-$("form").onsubmit = async e => {
-  e.preventDefault();
-  const text = $("text").value.trim();
-  if (!text || sending) return;
-  sending = text; $("text").value = ""; $("note").textContent = ""; draw(last);
+async function send(text, typed) {
+  if (!text || sending || !last) return;
+  sending = text; $("note").textContent = ""; draw();
   try {
     const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text})});
     const data = await r.json();
     if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "");
-    sending = null; draw(last = data);
+    last = data; sending = null; draw();
   } catch (err) {
-    sending = null; draw(last); $("text").value = text;
-    $("note").textContent = err.message && !/fetch/i.test(err.message) ? err.message : "Not sent. Check your connection and try again.";
+    sending = null; draw();
+    if (typed && !$("text").value) $("text").value = text;
+    $("note").textContent = err.message && !(err instanceof TypeError) && !(err instanceof SyntaxError) ? err.message : (WORDS[last.lang] || WORDS.en).failed;
   }
+}
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || sending || !last) return;
+  $("text").value = ""; send(text, true);
 };
-load(); setInterval(() => load().catch(() => {}), 3000);
+$("form").querySelector("button").onmousedown = e => e.preventDefault();  // keep the phone keyboard open after sending
+const look = () => load().catch(() => { if (!last) { offline = true; $("note").textContent = "Cannot reach us right now. Trying again."; } });
+const timer = setInterval(look, 3000);
+look();
+$("log").onscroll = () => { const l = $("log"); atEnd = l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
+document.fonts.addEventListener("loadingdone", () => { if (atEnd) $("log").scrollTop = $("log").scrollHeight; });  // our letters can arrive after the messages and make them taller
+new ResizeObserver(() => { if (atEnd) $("log").scrollTop = $("log").scrollHeight; }).observe($("log"));  // keyboard opened: keep the newest message in view
 </script>
 </body>
 </html>

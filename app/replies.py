@@ -3,7 +3,7 @@
 The AI never writes to customers, so it can never promise a refund, a discount or free delivery.
 """
 import os
-from datetime import date
+from datetime import date, timedelta
 
 T = {
     # first messages, one per failure reason
@@ -138,10 +138,10 @@ T = {
     },
     # saved in the TMS
     "done_reattempt": {
-        "en": "Done. Your delivery is booked for {day}, {slot}. Thank you!",
-        "hinglish": "Ho gaya. Aapki delivery {day}, {slot} ke liye book hai. Dhanyavaad!",
-        "hi": "हो गया। आपकी डिलीवरी {day}, {slot} के लिए बुक है। धन्यवाद!",
-        "ta": "முடிந்தது. உங்கள் டெலிவரி {day}, {slot} க்கு பதிவு செய்யப்பட்டது. நன்றி!",
+        "en": "Done. Your delivery is booked for {day}, {slot}. Thank you.",
+        "hinglish": "Ho gaya. Aapki delivery {day}, {slot} ke liye book hai. Dhanyavaad.",
+        "hi": "हो गया। आपकी डिलीवरी {day}, {slot} के लिए बुक है। धन्यवाद।",
+        "ta": "முடிந்தது. உங்கள் டெலிவரி {day}, {slot} க்கு பதிவு செய்யப்பட்டது. நன்றி.",
     },
     "done_address": {
         "en": "Done. Your address is updated.",
@@ -173,11 +173,23 @@ T = {
         "hi": "हमने नोट कर लिया है, लेकिन सिस्टम अभी धीमा है। हम कोशिश करते रहेंगे और हमारी टीम जाँच करेगी।",
         "ta": "குறித்துக்கொண்டோம், ஆனால் எங்கள் சிஸ்டம் இப்போது மெதுவாக உள்ளது. தொடர்ந்து முயற்சிப்போம், எங்கள் குழு சரிபார்க்கும்.",
     },
+    "newer_chat": {
+        "en": "There is a newer chat about this parcel. Please open the link in our newest message.",
+        "hinglish": "Is parcel ke baare mein ek nayi chat hai. Kripya hamare sabse naye message ka link kholein.",
+        "hi": "इस पार्सल के बारे में एक नई चैट है। कृपया हमारे सबसे नए संदेश का लिंक खोलें।",
+        "ta": "இந்த பார்சல் பற்றி புதிய உரையாடல் உள்ளது. எங்கள் புதிய செய்தியில் உள்ள இணைப்பைத் திறக்கவும்.",
+    },
+    "still_saving": {
+        "en": "Your last request is still being saved. We will message you here when it is done, and then you can change it.",
+        "hinglish": "Aapki pichhli request abhi save ho rahi hai. Ho jaane par hum yahin message karenge, phir aap use badal sakte hain.",
+        "hi": "आपका पिछला अनुरोध अभी सेव हो रहा है। हो जाने पर हम यहीं संदेश भेजेंगे, फिर आप उसे बदल सकते हैं।",
+        "ta": "உங்கள் முந்தைய கோரிக்கை இன்னும் சேமிக்கப்படுகிறது. முடிந்ததும் இங்கே செய்தி அனுப்புவோம், பிறகு நீங்கள் மாற்றலாம்.",
+    },
     "all_set": {
-        "en": "Everything is already saved. Thank you!",
-        "hinglish": "Sab kuch pehle se save hai. Dhanyavaad!",
-        "hi": "सब कुछ पहले से सेव है। धन्यवाद!",
-        "ta": "எல்லாம் ஏற்கனவே சேமிக்கப்பட்டுள்ளது. நன்றி!",
+        "en": "Everything is already saved. Thank you.",
+        "hinglish": "Sab kuch pehle se save hai. Dhanyavaad.",
+        "hi": "सब कुछ पहले से सेव है। धन्यवाद।",
+        "ta": "எல்லாம் ஏற்கனவே சேமிக்கப்பட்டுள்ளது. நன்றி.",
     },
     "booked": {
         "en": "Your delivery is booked for {day}, {slot}. We cannot give an exact hour. To change it, just send a new day or time.",
@@ -350,6 +362,22 @@ _MONTH = {
 }
 
 
+# Ready-made answers a customer can tap. They are sent as normal messages, so the word rules must understand each one.
+TAP = {
+    "yes": {"en": "Yes", "hinglish": "Haan", "hi": "हाँ", "ta": "ஆம்"},
+    "no": {"en": "No", "hinglish": "Nahi", "hi": "नहीं", "ta": "இல்லை"},
+    "return": {"en": "Return it", "hinglish": "Wapas le jao", "hi": "वापस ले जाओ", "ta": "திருப்பி அனுப்புங்கள்"},
+}
+_NEAR = {  # today, tomorrow, the day after
+    "en": ["Today", "Tomorrow"], "hinglish": ["Aaj", "Kal", "Parso"], "hi": ["आज", "कल", "परसों"], "ta": ["இன்று", "நாளை", "நாளை மறுநாள்"],
+}
+
+
+def tap_day(d: date, today: date, lang: str) -> str:
+    ahead = (d - today).days
+    return _NEAR[lang][ahead] if ahead < len(_NEAR[lang]) else _DAY[lang if lang in _DAY else "en"][d.weekday()]
+
+
 def day_name(iso: str, lang: str) -> str:
     d, k = date.fromisoformat(iso), lang if lang in _DAY else "en"
     return f"{_DAY[k][d.weekday()]}, {d.day} {_MONTH[k][d.month - 1]}"
@@ -362,3 +390,28 @@ def say(key: str, lang: str, **values) -> str:
         values["slot"] = SLOT[values["slot"]][lang]
     values.setdefault("contact", os.getenv("OPS_CONTACT") or "ndr-desk@dellivery.example")
     return T[key][lang].format(**values)
+
+
+def example_day(today: date) -> date:
+    """The day the first-page examples book: the day after tomorrow, or tomorrow if that is a Sunday."""
+    return next(d for d in (today + timedelta(days=i) for i in (2, 1)) if d.weekday() != 6)
+
+
+def example(reason: str, lang: str, today: date) -> list[list[str]]:
+    """A short chat for the first page. Our lines are the real sentences; a test plays it against the real agent."""
+    day = example_day(today)
+    brand, booking = "Wakefit", {"date": day.isoformat(), "slot": "evening"}
+    yes, no, right = TAP["yes"][lang], TAP["no"][lang], say("is_this_right", lang)
+    when, evening = tap_day(day, today, lang), SLOT["evening"][lang]
+    home = {"line1": "B-204, Shanti Nagar", "landmark": "SBI Bank", "city": "Pune", "pincode": "411001"}
+    book = [["agent", f"{say('item_reattempt', lang, **booking)} {right}"], ["customer", yes], ["agent", say("done_reattempt", lang, **booking)]]
+    ask, *rest = {
+        "CUSTOMER_NOT_REACHABLE": ["ask_when", ["customer", f"{when} {evening}"], *book],
+        "ADDRESS_ISSUE": ["ask_address", ["customer", "B-204, Shanti Nagar, landmark SBI Bank, 411001"],
+                          ["agent", f"{say('item_address', lang, **home)} {right}"], ["customer", yes], ["agent", f"{say('done_address', lang)} {say('ask_when', lang)}"]],
+        "COD_NOT_READY": ["ask_pay_online", ["customer", yes], ["agent", f"{say('done_payment-mode', lang)} {say('ask_when', lang)}"]],
+        "FUTURE_DELIVERY_REQUESTED": ["ask_when", ["customer", when], ["agent", say("ask_slot", lang, **booking)], ["customer", evening], *book],
+        "CUSTOMER_REFUSED": ["ask_want_it", ["customer", no], ["agent", f"{say('item_rto', lang, brand=brand)} {right}"], ["customer", yes],
+                             ["agent", say("done_rto", lang, brand=brand)]],
+    }[reason]
+    return [["agent", f"{say('hello', lang, brand=brand, item='Pillow')} {say(ask, lang)}"], *rest]

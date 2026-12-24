@@ -3,6 +3,7 @@
 It goes slowly (30 requests a minute per key), tries again when the TMS fails, and
 sends every save with a fixed "unique number" so a repeat can never book twice.
 """
+import hashlib
 import os
 import random
 import threading
@@ -17,6 +18,21 @@ _http = httpx.Client(timeout=10)
 _calls: dict[str, deque] = defaultdict(deque)
 _lock = threading.Lock()
 _pincodes: dict[str, bool] = {}
+
+
+def _count_here(name: str, limit: int, window: float) -> float:
+    """Count one request if there is room. Gives 0, or how many seconds to wait."""
+    with _lock:
+        q, now = _calls[name], time.monotonic()
+        while q and now - q[0] >= window:
+            q.popleft()
+        if len(q) < limit:
+            q.append(now)
+            return 0.0
+        return window - (now - q[0])
+
+
+count = _count_here  # the website puts the database's counter here, so that all its copies count together
 
 
 class TmsUnavailable(Exception):
@@ -39,21 +55,14 @@ class Tms:
         self.patience = patience  # most seconds one request may take, retries included
 
     def _take_turn(self, deadline: float, spare: int):
-        # ponytail: counts live in this process, so run one web worker; move to the database to run more
-        while True:
-            with _lock:
-                q, now = _calls[self.key], time.monotonic()
-                while q and now - q[0] >= WINDOW:
-                    q.popleft()
-                if len(q) < LIMIT - spare:
-                    q.append(now)
-                    return
-                wait = WINDOW - (now - q[0]) + 0.05
+        name = "tms:" + hashlib.sha256(self.key.encode()).hexdigest()[:16]  # the key itself is not written down again
+        while wait := count(name, LIMIT - spare, WINDOW):
+            wait += 0.05
             if time.monotonic() + wait > deadline:
                 raise TmsUnavailable("no request allowance left")
             time.sleep(wait)
 
-    def _call(self, method: str, path: str, body=None, idem: str | None = None, spare: int = 0, params=None):
+    def _call(self, method: str, path: str, body=None, idem: str | None = None, spare: int = 0, params=None, need: str = ""):
         if method == "POST" and not idem:
             raise ValueError("every save needs an idempotency key")
         headers = {"Authorization": f"Bearer {self.key}"}
@@ -66,7 +75,10 @@ class Tms:
             try:
                 r = self.http.request(method, self.base + path, json=body, params=params, headers=headers)
                 if r.status_code < 300:
-                    return r.json()
+                    out = r.json()
+                    if need and not (isinstance(out, dict) and need in out):
+                        raise ValueError("incomplete answer")
+                    return out
                 if r.status_code == 429:
                     wait = float(r.headers.get("Retry-After") or 5) + 0.5
                 elif r.status_code < 500:
@@ -85,19 +97,19 @@ class Tms:
 
     # reading
     def ndr(self, awb: str) -> dict | None:
-        rows = self._call("GET", "/v1/ndr", params={"awb": awb})["data"]
+        rows = self._call("GET", "/v1/ndr", params={"awb": awb}, need="data")["data"]
         return rows[0] if rows else None
 
     def ndr_page(self, page: int, spare: int = 10) -> dict:
         """One page of open cases. `spare` leaves requests free so saves never wait for this."""
-        return self._call("GET", "/v1/ndr", params={"status": "open", "page": page, "per_page": 50}, spare=spare)
+        return self._call("GET", "/v1/ndr", params={"status": "open", "page": page, "per_page": 50}, spare=spare, need="data")
 
     def shipment(self, awb: str) -> dict:
-        return self._call("GET", f"/v1/shipments/{awb}")
+        return self._call("GET", f"/v1/shipments/{awb}", need="opted_out")
 
     def serviceable(self, pincode: str) -> bool:
         if pincode not in _pincodes:
-            _pincodes[pincode] = bool(self._call("GET", f"/v1/pincodes/{pincode}")["serviceable"])
+            _pincodes[pincode] = bool(self._call("GET", f"/v1/pincodes/{pincode}", need="serviceable")["serviceable"])
         return _pincodes[pincode]
 
     # setting up

@@ -1,97 +1,163 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NDR desk</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff" data-light="#ffffff" data-dark="#172a45">
+<title>Admin access</title>
+<link rel="icon" href="/static/icon.svg?v=2" type="image/svg+xml">
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/base.css">
 <style>
-*{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;display:flex;flex-direction:column;background:#f5f5f5;color:#2d3142;font:14px/1.45 system-ui,"Nirmala UI",sans-serif}
-button,select,input{font:inherit;color:inherit;min-height:36px;border:1px solid #aab0bd;border-radius:6px;background:#fff;padding:0 10px}
-button{cursor:pointer;font-weight:600}button:hover{background:#eef0f4}button:disabled{opacity:.5;cursor:default}
-button.main{background:#bf4520;border-color:#bf4520;color:#fff}button.main:hover{background:#a53a19}
-:focus-visible{outline:3px solid #2e5aa8;outline-offset:1px}
-header{display:flex;flex-wrap:wrap;gap:12px 36px;align-items:center;padding:12px 20px;background:#fff;border-bottom:1px solid #d0d1d5}
-h1{font-size:18px;margin:0 auto 0 0}
-.number b{display:block;font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}.number span{color:#4f5d75;font-size:13px}
-#filters{display:flex;flex-wrap:wrap;gap:8px;padding:10px 20px;border-bottom:1px solid #d0d1d5}
-#filters input{flex:1 1 200px;max-width:320px}
-#panes{flex:1;min-height:0;display:grid;grid-template-columns:minmax(280px,1fr) minmax(320px,1.5fr) minmax(250px,.9fr)}
-#panes>section{min-height:0;overflow-y:auto;border-right:1px solid #d0d1d5}
-#list button.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;border:0;border-bottom:1px solid #e1e2e6;border-radius:0;padding:10px 16px 10px 20px;background:none;font-weight:400}
-#list button.row:hover{background:#eceef2}#list button.row[aria-current=true]{background:#e2e6ee}
-.row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row small{color:#4f5d75;font-size:13px}.row small:last-child{text-align:right}
-.tag{font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;background:#e4e6eb;color:#3b455a;white-space:nowrap;align-self:center}
-.tag.staff,.tag.human{background:#bf4520;color:#fff}.tag.resolved{background:#d5ecd9;color:#1d5a2d}.tag.no_reply{background:#f7e3c3;color:#6d4306}
-#list p,.empty{padding:20px;color:#4f5d75;margin:0}#more{margin:12px 20px}
-#talk{display:flex;flex-direction:column;background:#fff}
-#talk .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid #d0d1d5}.top b{margin-right:auto}
-#log{flex:1;overflow-y:auto;list-style:none;margin:0;padding:16px;display:flex;flex-direction:column;gap:8px}
-#log li{max-width:80%;padding:8px 12px;border-radius:8px;background:#e9ebf0;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
-#log li.agent,#log li.staff{align-self:flex-end;background:#dcebdf}#log li.staff{background:#fbe3d9}
-#log small{display:block;color:#4f5d75;font-size:12px}
-#act{border-top:1px solid #d0d1d5;padding:10px 16px;display:grid;gap:8px}
-#act form{display:flex;gap:8px;flex-wrap:wrap}#act form input[name=text]{flex:1}
-#problem{color:#a02c12;margin:0}#problem:empty{display:none}
-#facts{padding:16px 20px}#facts h2{font-size:14px;margin:20px 0 8px}#facts h2:first-child{margin-top:0}
-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}dt{color:#4f5d75}dd{margin:0;overflow-wrap:anywhere}
-ol{list-style:none;margin:0;padding:0}ol li{padding:0 0 12px 14px;border-left:2px solid #c5cad5;position:relative}
-ol li::before{content:"";position:absolute;left:-5px;top:6px;width:8px;height:8px;border-radius:50%;background:#4f5d75}ol small{color:#4f5d75;display:block}
-#back{display:none}[hidden]{display:none!important}
-@media(max-width:900px){
-  html,body{height:auto}#panes{display:block}#panes>section{border:0;overflow:visible}
-  body.open #list,body:not(.open) #talk,body:not(.open) #facts{display:none!important}#back{display:block}
-  #log{max-height:55vh}button,select,input{min-height:44px}.number b{font-size:18px}header{gap:10px 22px}h1{width:100%}
+body{font-size:17px;line-height:1.45;background:var(--card)}
+button,select,input{min-height:44px;border:1px solid var(--edge);border-radius:10px;background-color:var(--card);padding:0 16px;font-size:16px}
+select{padding-right:8px}
+button{font-weight:600;border-color:var(--edge-soft)}
+button:active{transform:scale(.97)}
+button.main{background-color:var(--press);border-color:var(--press);color:var(--on-press)}
+button.plain{border-color:transparent;background:none;font-weight:400;text-decoration:underline;text-underline-offset:.25em;text-decoration-color:var(--edge)}
+button[aria-expanded=true]{background:var(--go-soft)}
+button:disabled,select:disabled{opacity:.5;cursor:default;transition:opacity 0s .3s}  /* quick saves do not blink */
+:focus-visible{outline-offset:2px;outline-width:2px}
+
+/* Two parts: who (left), and the one chat you opened (right). */
+#panes{height:100%;display:grid;grid-template-columns:clamp(320px,30vw,400px) minmax(0,1fr)}
+#panes>section{min-height:0;min-width:0}
+#list{overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent;background:var(--low);padding:20px 16px 24px;border-right:1px solid var(--line)}
+#title{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 4px 12px}
+h1{font-size:24px;line-height:1.15;font-weight:600}
+#find{display:flex;gap:8px;position:sticky;top:0;z-index:1;margin-inline:-16px;padding:8px 16px;background:var(--low)}#filters,.row{scroll-margin-top:64px}#find input{flex:1;min-width:0;padding-inline:11px 4px}#find button{flex:none}
+#filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}#filters select{min-width:0;width:100%}#filters select:last-child{grid-column:1/-1}
+#rows h2{font-size:15px;line-height:1.35;font-weight:600;color:var(--soft);padding:24px 12px 8px}
+#rows h2.staff{color:var(--go)}
+#list button.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;width:100%;min-height:64px;align-content:center;text-align:left;border:0;border-radius:12px;padding:8px 12px;background:none;font-weight:400}
+#list button.row:active{transform:none;background:var(--hover)}
+#list button.row[aria-current=true]{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--press)}
+#list button.row:focus-visible{outline-offset:-2px}
+.row b{grid-column:1/-1;font-size:17px;line-height:1.35;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row small{color:var(--soft);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row small:first-of-type{white-space:normal}.row small.new{color:var(--go);font-weight:600}
+#list p,.empty{padding:32px 12px;color:var(--soft);margin:0}#more{margin:16px 12px}
+.bone{height:64px;padding:16px 12px}.bone::before{content:"";display:block;height:14px;width:55%;border-radius:7px;background:var(--hover)}
+
+/* Everything on the right shares one column, 720px at most. */
+#talk{display:flex;flex-direction:column;overflow:hidden;--side:max(28px,calc((100% - 720px)/2))}
+#talk>*{padding-inline:var(--side)}
+.back{display:none;flex:none;padding:0;width:44px;place-items:center}
+#results{overflow-y:auto;padding-block:max(28px,12vh) 28px}
+#results h2{font-size:32px;line-height:1.15;font-weight:500;letter-spacing:-.01em}
+#split{color:var(--soft);margin-top:4px}#results .main{margin-top:20px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:24px}
+#results dl{margin-top:48px}#results .plain{margin:20px 24px 0 0;padding-inline:0}
+#results dl div{display:flex;justify-content:space-between;align-items:baseline;gap:24px;padding:12px 0;border-top:1px solid var(--line)}
+#results dd{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+#results dl small{display:block;font-size:15px}#results dl div:first-child{border:0}#results dl div:first-child dd{font-size:44px;line-height:1.1;font-weight:500;letter-spacing:-.02em}
+#top{display:flex;gap:12px;align-items:center;padding-block:20px 16px;border-bottom:1px solid var(--line)}
+#top div{flex:1;min-width:0}
+#who{outline:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:24px;line-height:1.2;font-weight:600;overflow-wrap:anywhere}
+#about{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--soft);overflow-wrap:anywhere}
+#tag.staff,#tag.human{color:var(--go);font-weight:600}
+#details{flex:none}
+#facts{max-height:60%;flex:none;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent;padding-block:20px;background:var(--low);border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:20px 40px;align-items:start}
+#facts h2{font-size:17px;font-weight:600;margin-bottom:8px}
+#facts dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;font-size:16px}
+dl{margin:0}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+#facts ol{list-style:none;margin:0;padding:0;font-size:16px;display:grid;gap:8px}#facts li{overflow-wrap:anywhere}
+#facts small{color:var(--soft);display:block;font-size:14px}#facts a{display:inline-block;padding:12px 0}
+#log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:transparent transparent;list-style:none;margin:0;padding-block:20px;display:flex;flex-direction:column;gap:8px}
+#log:hover,#log:focus-visible{scrollbar-color:var(--scroll) transparent}
+#log li{max-width:80%;padding:12px 16px;border-radius:16px;background:var(--go);color:var(--on);align-self:flex-end;white-space:pre-wrap;overflow-wrap:anywhere}
+#log li.agent,#log li.staff{align-self:flex-start;background:var(--raised);color:var(--ink)}
+#log li.staff{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--go)}
+#log small{display:block;color:var(--on-soft);font-size:14px;margin-top:4px}#log li.agent small,#log li.staff small{color:var(--soft)}
+#log li.customer+li:not(.customer),#log li:not(.customer)+li.customer{margin-top:8px}
+#log li::selection,#log small::selection{background:var(--ink);color:var(--card)}
+#problem{color:var(--bad);font-weight:600;padding-block:8px 0}#problem:empty{display:none}
+#join,#act{padding-block:16px 24px;border-top:1px solid var(--line)}
+#join{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}#join span{color:var(--soft);flex:1 1 200px}#join button{min-height:48px;padding-inline:24px}
+#act{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#write{display:flex;gap:8px}#write input{flex:1;min-width:0;height:48px}
+#more-acts{display:flex;flex-wrap:wrap;gap:8px}#release{margin-left:auto;padding-inline:8px}
+#book{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-radius:12px;background:var(--low)}#book select{flex:1 1 140px}
+@media(hover:hover) and (pointer:fine){button:not(.main):not(.row):not(.plain):not(:disabled):hover{background:var(--go-soft)}button.main:not(:disabled):hover{background:var(--press-hover)}#list button.row:not([aria-current=true]):hover{background:var(--hover)}}
+@media(max-width:1100px){#facts{grid-template-columns:1fr}}
+/* Short laptop screens: Details shrinks first, then this side scrolls, so no button is ever cut off. */
+@media(min-width:761px){#talk{overflow-y:auto}#facts{flex:0 1 auto;min-height:120px}#log{flex:1 0 120px}}
+@media(max-width:760px){
+  html,body{height:auto}#panes{display:block}
+  #list{min-height:100dvh;border:0;overflow:visible}
+  body.open #list,body:not(.open) #talk{display:none}
+  .back{display:grid}
+  #talk{height:100dvh;--side:16px;overflow-y:auto}#log{flex-shrink:0;flex-basis:160px;min-height:160px}
+  #results{padding-block:12px 28px}#results h2{font-size:28px;margin-top:20px}#results dl{margin-top:32px}
+  #top{padding-block:12px;gap:8px}#who{font-size:20px}#details{padding-inline:12px}
+  #join span{display:none}#join button{width:100%}
+  #join,#act{padding-block:12px calc(12px + env(safe-area-inset-bottom,0px))}
+  #more-acts button{flex:1 1 40%;padding-inline:8px}#release{margin:0}
 }
+@media(prefers-reduced-motion:reduce){button:active{transform:none}}
 </style>
 </head>
 <body>
-<header>
-  <h1>NDR desk</h1>
-  <div class="number"><b id="n-contacted">–</b><span>contacted</span></div>
-  <div class="number"><b id="n-resolved">–</b><span>resolved</span></div>
-  <div class="number"><b id="n-rescued">–</b><span id="n-rescued-label">rescued</span></div>
-  <div class="number"><b id="n-time">–</b><span>usual time to resolve</span></div>
-  <div class="number"><b id="n-cost">–</b><span>AI cost per rescue</span></div>
-</header>
-<div id="filters">
-  <input id="search" type="search" placeholder="Search name, AWB, brand or phone" aria-label="Search">
-  <select id="status" aria-label="Status"></select>
-  <select id="reason" aria-label="Reason"></select>
-  <select id="lang" aria-label="Language"></select>
-  <select id="brand" aria-label="Brand"><option value="">All brands</option></select>
-  <select id="source" aria-label="Which chats"><option value="pilot">Our customers</option><option value="eval">Judges’ tests</option></select>
-</div>
 <div id="panes">
-  <section id="list" aria-label="Conversations"><div id="rows"></div><button id="more" hidden>Show more</button></section>
-  <section id="talk" aria-label="Conversation">
-    <p class="empty" id="none">Choose a conversation to read it.</p>
-    <div class="top" hidden><button id="back">Back</button><b id="who"></b><span class="tag" id="tag"></span><button class="main" id="takeover">Take over chat</button><button id="release">Hand back to agent</button></div>
+  <section id="list" aria-label="Customers">
+    <div id="title"><h1>Admin access</h1><button id="show-results">Results</button></div>
+    <div id="find"><input id="search" type="search" placeholder="Name, AWB or phone" aria-label="Search name, AWB, brand or phone"><button id="filter" aria-expanded="false" aria-controls="filters">Filter</button></div>
+    <div id="filters" hidden>
+      <select id="status" aria-label="Status"></select>
+      <select id="reason" aria-label="Reason"></select>
+      <select id="lang" aria-label="Language"></select>
+      <select id="brand" aria-label="Brand"><option value="">All brands</option></select>
+      <select id="source" aria-label="Which chats"><option value="pilot">Our customers</option><option value="eval">Judges’ tests</option></select>
+    </div>
+    <div id="rows" aria-busy="true"><div class="bone"></div><div class="bone"></div><div class="bone"></div><div class="bone"></div><div class="bone"></div></div><button id="more" hidden>Show more</button></section>
+  <section id="talk" aria-label="Chat">
+    <div id="results">
+      <button class="back" aria-label="Back to the list"><svg class="icon" aria-hidden="true"><use href="/static/marks.svg#back"/></svg></button>
+      <h2 id="waiting">Loading…</h2>
+      <p id="split"></p>
+      <button class="main" id="next" hidden>Open the chat</button>
+      <dl>
+        <div><dt>Parcels rescued<small id="n-count">A new delivery is booked</small></dt><dd id="n-rescued">–</dd></div>
+        <div><dt>Customers messaged</dt><dd id="n-contacted">–</dd></div>
+        <div><dt>Booked or returned</dt><dd id="n-resolved">–</dd></div>
+        <div><dt>Usual time to finish</dt><dd id="n-time">–</dd></div>
+        <div><dt>AI cost per rescued parcel</dt><dd id="n-cost">–</dd></div>
+      </dl>
+      <button class="plain theme"><span class="moon">Dark mode</span><span class="sun">Light mode</span></button><button class="plain" id="logout">Log out</button>
+    </div>
+    <p class="empty" id="none" hidden></p>
+    <div id="top" hidden><button class="back" aria-label="Back to the list"><svg class="icon" aria-hidden="true"><use href="/static/marks.svg#back"/></svg></button><div><h2 id="who" tabindex="-1"></h2><p id="about"><span id="tag"></span><span id="why"></span></p></div><button id="details" aria-expanded="false" aria-controls="facts">Details</button></div>
+    <div id="facts" hidden></div>
     <ul id="log" aria-live="polite" hidden></ul>
+    <p id="problem" role="alert"></p>
+    <div id="join" hidden><button class="main" id="takeover">Take over chat</button><span>Then you can reply, book a new day or return the parcel.</span></div>
     <div id="act" hidden>
-      <p id="problem" role="alert"></p>
       <form id="write"><input name="text" aria-label="Message to customer" placeholder="Write to the customer" maxlength="1000" autocomplete="off"><button class="main">Send</button></form>
-      <form id="book"><input name="date" type="date" aria-label="Delivery day" required><select name="slot" aria-label="Delivery time"><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option></select><button>Book delivery</button><button type="button" id="return">Return parcel</button></form>
+      <form id="book" hidden><select name="date" aria-label="Delivery day"></select><select name="slot" aria-label="Delivery time"><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option></select><button class="main">Save new day</button></form>
+      <div id="more-acts"><button id="plan" aria-expanded="false" aria-controls="book">Book a new day</button><button id="return">Return parcel</button><button id="release" class="plain">Hand back to AI</button></div>
     </div>
   </section>
-  <section id="facts" aria-label="Parcel"></section>
 </div>
 <script>
 const $ = id => document.getElementById(id);
 const STATUS = {staff: "Needs a person", human: "Person chatting", open: "In progress", no_reply: "No reply", resolved: "Resolved", returned: "Returning", closed: "Ended politely", opted_out: "Said STOP"};
+const GROUP = {staff: "Needs a person", no_reply: "No reply after a reminder", human: "Person chatting"};
 const REASON = {CUSTOMER_NOT_REACHABLE: "Not reachable", ADDRESS_ISSUE: "Address problem", FUTURE_DELIVERY_REQUESTED: "Come later", COD_NOT_READY: "No cash ready", CUSTOMER_REFUSED: "Refused"};
 const LANG = {en: "English", hinglish: "Hinglish", hi: "Hindi", ta: "Tamil"};
 const EVENT = {delivery_failed: "Delivery failed", not_contacted: "Not contacted", message_received: "Customer wrote", reminder_sent: "Reminder sent", handed_to_staff: "Handed to staff",
-  tms_unavailable: "TMS not answering", tms_refused: "TMS refused", reattempt_booked: "New delivery booked", address_updated: "Address updated", switched_to_online_payment: "Switched to online payment",
-  return_confirmed: "Return confirmed", opted_out: "Customer said STOP", closed: "Chat ended", staff_took_over: "Staff took over", handed_back_to_agent: "Handed back to agent", staff_message: "Staff wrote"};
+  tms_unavailable: "TMS not answering", tms_refused: "TMS refused", not_saved: "Not saved", reattempt_booked: "New delivery booked", address_updated: "Address updated", switched_to_online_payment: "Switched to online payment",
+  return_confirmed: "Return confirmed", opted_out: "Customer said STOP", closed: "Chat ended", staff_took_over: "Staff took over", handed_back_to_agent: "Handed back to AI", staff_message: "Staff wrote"};
+const WHY = text => /^TMS refused/.test(text) ? "TMS refused the change" : text[0].toUpperCase() + text.slice(1);  // why the AI asked for a person
 const options = (id, all, map) => $(id).replaceChildren(new Option(all, ""), ...Object.entries(map).map(([v, t]) => new Option(t, v)));
 options("status", "Any status", STATUS); options("reason", "Any reason", REASON); options("lang", "Any language", LANG);
 const el = (tag, text, cls) => Object.assign(document.createElement(tag), {textContent: text ?? "", className: cls || ""});
-const when = iso => new Date(iso).toLocaleString([], {day: "numeric", month: "short", hour: "numeric", minute: "2-digit"});
+const when = iso => { const d = new Date(iso), day = d.toDateString() === new Date().toDateString() ? {} : {day: "numeric", month: "short"}; return d.toLocaleString("en-IN", {...day, hour: "numeric", minute: "2-digit"}); };  // today needs no date
+const since = iso => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 6e4)); return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
+const dayName = iso => new Date(iso + "T00:00").toLocaleDateString("en-IN", {weekday: "long", day: "numeric", month: "long"});
 let current = null, limit = 50, drawn = "", asked = 0;
 
 async function api(path, body) {
-  const r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => { throw new Error("Not sent. Check your connection and try again."); });
+  if (r.status === 401) { location.replace("/login"); return new Promise(() => {}); }  // logged out: leave, and draw nothing more
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please check what you entered.");
   return data;
@@ -106,72 +172,129 @@ async function loadList() {
   }
   if (mine !== asked) return;  // a newer search is already on its way
   const n = data.numbers;
-  $("n-contacted").textContent = n.contacted; $("n-resolved").textContent = n.resolved;
-  $("n-rescued").textContent = n.rescued_pct === null ? "–" : n.rescued_pct + "%"; $("n-rescued-label").textContent = `rescued (${n.rescued})`;
+  $("n-contacted").textContent = n.contacted; $("n-count").textContent = `${n.rescued} of ${n.contacted}. A new delivery is booked`; $("n-resolved").textContent = n.resolved;
+  $("n-rescued").textContent = n.rescued_pct === null ? "–" : `${n.rescued_pct}%`;
   $("n-time").textContent = n.median_minutes === null ? "–" : n.median_minutes < 90 ? `${n.median_minutes} min` : `${(n.median_minutes / 60).toFixed(1)} h`;
   $("n-cost").textContent = n.cost_per_rescue_inr === null ? "–" : "₹" + n.cost_per_rescue_inr.toFixed(2);
+  const need = (n.by_status.staff || 0) + (n.by_status.no_reply || 0), first = rows.find(r => r.status === "staff" || r.status === "no_reply");
+  $("waiting").textContent = need ? `${need} ${need === 1 ? "customer needs" : "customers need"} you` : "No one needs you right now";
+  $("split").textContent = need ? `${n.by_status.staff || 0} need a person, ${n.by_status.no_reply || 0} did not reply` : "";
+  $("next").hidden = !first; if (first) $("next").textContent = `Open ${first.customer || first.awb}`; $("next").onclick = () => open(first.id);
   if ($("brand").options.length !== data.brands.length + 1) {
     const keep = $("brand").value; $("brand").replaceChildren(new Option("All brands", ""), ...data.brands.map(b => new Option(b, b))); $("brand").value = keep;
   }
   $("more").hidden = rows.length < limit;
   const state = JSON.stringify([rows, current]);
-  if (state === drawn) return;
+  if (state === drawn || $("rows").matches(":active")) return;  // never swap a row while it is being pressed
+  $("rows").removeAttribute("aria-busy");
   drawn = state;
   const focused = document.activeElement?.dataset?.id;
-  $("rows").replaceChildren(...(rows.length ? rows.map(r => {
-    const b = el("button", "", "row"); b.dataset.id = r.id; b.setAttribute("aria-current", r.id === current);
-    b.append(el("b", r.customer || r.awb), el("span", STATUS[r.status], "tag " + r.status), el("small", `${r.brand}, ${REASON[r.reason] || r.reason}`), el("small", when(r.updated_at)));
-    b.onclick = () => open(r.id); return b;
-  }) : [el("p", "No conversations match these filters.")]));
-  if (focused) document.querySelector(`[data-id="${focused}"]`)?.focus();
+  let group = "";
+  $("rows").replaceChildren(...(rows.length ? rows.flatMap(r => {  // the server sends people who need help first
+    const b = el("button", "", "row"), g = GROUP[r.status] ? r.status : "rest", head = [];
+    if (g !== group) { group = g; head.push(el("h2", GROUP[g] || "All other chats", g)); }
+    b.dataset.id = r.id; b.setAttribute("aria-current", r.id === current);
+    b.append(el("b", r.customer || r.awb), el("small", r.status === "staff" && r.why ? WHY(r.why) : REASON[r.reason] || r.reason), g === "human" && r.last_sender === "customer" ? el("small", "New message", "new") : el("small", g === "rest" ? STATUS[r.status] : g === "human" ? "" : "Waiting " + since(r.updated_at)));
+    b.onclick = () => open(r.id); return [...head, b];
+  }) : [el("p", "No customers match. Try another name or clear the filter.")]));
+  if (focused) document.querySelector(`[data-id="${focused}"]`)?.focus({preventScroll: true});
 }
+function closed(why) {  // never leave one parcel on screen while another is chosen. No reason given: show the results
+  chat = ""; $("none").textContent = why || ""; $("none").hidden = !why; $("results").hidden = !!why; $("problem").textContent = "";
+  toggle("details", "facts", false);
+  $("top").hidden = $("log").hidden = $("act").hidden = $("join").hidden = true;
+}
+const toggle = (button, panel, on) => { $(panel).hidden = !on; $(button).setAttribute("aria-expanded", on); };
 async function open(id) {
-  current = id; document.body.classList.add("open"); $("problem").textContent = "";
-  await loadChat(); loadList();
+  if (id !== current) { closed(" "); document.querySelectorAll(".row").forEach(r => r.setAttribute("aria-current", r.dataset.id === id)); }  // the old customer leaves at once
+  current = id; showChat();
+  if ($("log").dataset.id !== id) { $("write").reset(); toggle("plan", "book", false); toggle("details", "facts", false); }  // a half-written message must not go to another customer
+  try { await loadChat(); $("who").focus({preventScroll: true}); } catch { if (id === current) closed("This chat did not open. Trying again."); }
+  loadList();
 }
-let chat = "";
+const phone = matchMedia("(max-width:760px)"); let listTop = 0;
+function showChat() {  // on a phone the chat covers the list, so the phone's own Back button must return to the list
+  if (phone.matches && !document.body.classList.contains("open")) { listTop = scrollY; history.pushState({open: 1}, ""); }
+  document.body.classList.add("open"); if (phone.matches) scrollTo(0, 0);
+}
+function showList() {
+  document.body.classList.remove("open"); const id = current; current = null; closed(); if (phone.matches) scrollTo(0, listTop);
+  loadList().then(() => document.querySelector(`[data-id="${id}"]`)?.focus({preventScroll: true}));
+}
+let chat = "", low = true;
 async function loadChat(ready) {
   if (!current) return;
   const id = current, c = ready || await api("/api/ops/conversations/" + id);
-  if (id !== current) return;
+  if (id !== current || c.id !== current) return;
   const now = JSON.stringify(c);
   if (now === chat) return;
   chat = now;
-  $("none").hidden = true; document.querySelector(".top").hidden = $("log").hidden = false;
-  const human = c.status === "human";
-  $("who").textContent = c.customer || c.awb; $("tag").textContent = STATUS[c.status]; $("tag").className = "tag " + c.status;
-  $("takeover").hidden = human || c.status === "opted_out"; $("release").hidden = !human; $("act").hidden = !human;
-  const log = $("log"), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60 || log.dataset.id !== id;
+  $("none").hidden = $("results").hidden = true; $("top").hidden = $("log").hidden = false;
+  const human = c.status === "human", booked = c.booked && `${dayName(c.booked.date)}, ${c.booked.slot}`;
+  $("who").textContent = c.customer || c.awb; $("tag").textContent = STATUS[c.status]; $("tag").className = c.status;
+  const last = c.timeline.findLast(e => e.kind === "reattempt_booked" || e.kind === "return_confirmed");
+  const reason = c.timeline.findLast(e => e.kind === "handed_to_staff" || e.kind === "tms_unavailable");
+  $("why").textContent = c.status === "staff" && reason ? WHY(reason.kind === "tms_unavailable" ? "TMS not answering" : reason.detail) : (last?.kind === "return_confirmed" ? "Parcel is going back" : booked ? "Booked for " + booked : REASON[c.reason] || c.reason);
+  $("join").hidden = human || c.status === "opted_out"; $("act").hidden = !human;
+  $("release").textContent = booked || last?.kind === "return_confirmed" ? "Finish chat" : "Hand back to AI";
+  const log = $("log"), kept = log.dataset.id === id ? log.children.length : 0, atEnd = low || !kept;
   log.dataset.id = id;
-  log.replaceChildren(...c.messages.map(m => { const li = el("li", m.text, m.sender); li.append(el("small", `${{agent: "Agent", staff: "Staff", customer: "Customer"}[m.sender]}, ${when(m.at)}`)); return li; }));
+  if (!kept) log.replaceChildren();
+  log.append(...c.messages.slice(kept).map(m => { const li = el("li", m.text, m.sender); li.append(el("small", `${{agent: "AI", staff: "Staff", customer: "Customer"}[m.sender]}, ${when(m.at)}`)); return li; }));
   if (atEnd) log.scrollTop = log.scrollHeight;
   const dl = el("dl"), fact = (k, v) => v && dl.append(el("dt", k), el("dd", v));
-  fact("AWB", c.awb); fact("Brand", c.brand); fact("Item", c.items.join(", ")); fact("To pay", c.amount && "₹" + c.amount);
-  fact("Phone", c.phone); fact("Address", c.address && `${c.address.line1}, ${c.address.city} ${c.address.pincode}`); fact("Language", LANG[c.lang]);
-  fact("Problem", REASON[c.reason] || c.reason); fact("Courier said", c.remark); fact("Attempts", c.attempt); fact("Booked", c.booked && `${c.booked.date}, ${c.booked.slot}`);
+  fact("Name", c.customer); fact("Problem", REASON[c.reason] || c.reason); fact("Courier said", c.remark); fact("Tries so far", c.attempt); fact("Booked", booked);
+  fact("Order", `${c.items.join(", ")} from ${c.brand}`); fact("To pay", c.amount && "₹" + Number(c.amount).toLocaleString("en-IN"));
+  fact("Phone", c.phone); fact("Address", c.address && `${c.address.line1}, ${c.address.city} ${c.address.pincode}`); fact("Language", LANG[c.lang]); fact("AWB", c.awb);
   fact("Waiting to save", c.waiting);
-  const link = Object.assign(el("a", "Open the customer’s chat page"), {href: "/chat/" + c.id, target: "_blank", rel: "noopener"}), p = el("p"); p.append(link);
-  const line = el("ol"); line.append(...c.timeline.map(e => { const li = el("li", EVENT[e.kind] || e.kind); li.append(el("small", [when(e.at), e.detail.replaceAll("_", " ")].filter(Boolean).join(" · "))); return li; }));
-  $("facts").replaceChildren(el("h2", "Parcel"), dl, c.source === "pilot" ? p : "", el("h2", "Timeline"), line);
+  const link = Object.assign(el("a", "Open the customer’s chat page"), {href: "/chat/" + c.id, target: "_blank", rel: "noopener"});
+  const line = el("ol"); line.append(...c.timeline.map(e => { const li = el("li", EVENT[e.kind] || e.kind); li.append(el("small", [when(e.at), e.detail.replace(/^[A-Z_]{5,}/, k => REASON[k] || k).replaceAll("_", " ")].filter(Boolean).join(", "))); return li; }));
+  const parcel = el("div"), history = el("div"); parcel.append(el("h2", "Parcel"), dl, c.source === "pilot" ? link : ""); history.append(el("h2", "What happened"), line);
+  $("facts").replaceChildren(parcel, history);
 }
 async function act(body) {
   $("problem").textContent = "";
   const buttons = [...document.querySelectorAll("#talk button")]; buttons.forEach(b => b.disabled = true);
-  try { await loadChat(await api("/api/ops/conversations/" + current, body)); loadList(); return true; }
-  catch (e) { $("act").hidden = false; $("problem").textContent = e.message; }
+  try { await loadChat(await api("/api/ops/conversations/" + $("log").dataset.id, body)); loadList(); return true; }
+  catch (e) { $("problem").textContent = e.message; }
   finally { buttons.forEach(b => b.disabled = false); }
 }
-$("takeover").onclick = () => act({action: "takeover"});
+$("logout").onclick = () => fetch("/api/logout", {method: "POST"}).then(() => location.replace("/login"));
+$("takeover").onclick = async () => { if (await act({action: "takeover"})) $("write").text.focus(); };
 $("release").onclick = () => act({action: "release"});
-$("return").onclick = () => confirm("Return this parcel to the brand?") && act({action: "return"});
-$("write").onsubmit = async e => { e.preventDefault(); const box = e.target.text; if (box.value.trim() && await act({action: "message", text: box.value})) box.value = ""; box.focus(); };
-$("book").onsubmit = e => { e.preventDefault(); act({action: "book", date: e.target.date.value, slot: e.target.slot.value}); };
-$("back").onclick = () => { document.body.classList.remove("open"); current = null; };
+$("return").onclick = () => confirm(`Return ${$("who").textContent}’s parcel to the brand? The customer is not told automatically.`) && act({action: "return"});
+$("write").onsubmit = async e => {
+  e.preventDefault();
+  const box = e.target.text, text = box.value, id = current;
+  if (!text.trim()) return;
+  box.value = "";
+  if (!await act({action: "message", text}) && id === current && !box.value) box.value = text;  // not sent: give the words back
+  box.focus();
+};
+$("write").querySelector("button").onmousedown = e => e.preventDefault();  // keep the phone keyboard open
+$("log").onscroll = () => { const l = $("log"); low = l.scrollHeight - l.scrollTop - l.clientHeight < 60; };
+new ResizeObserver(() => { if (low) $("log").scrollTop = $("log").scrollHeight; }).observe($("log"));  // Details or the keyboard opened: keep the newest message in view
+$("book").onsubmit = e => { e.preventDefault(); act({action: "book", date: e.target.date.value, slot: e.target.slot.value}).then(ok => ok && toggle("plan", "book", false)); };
+$("plan").onclick = () => {  // only the days a courier can come: today and the next three, never Sunday
+  const days = [0, 1, 2, 3].map(n => new Date(Date.now() + n * 864e5).toLocaleDateString("en-CA", {timeZone: "Asia/Kolkata"})).filter(d => new Date(d + "T00:00").getDay());
+  $("book").date.replaceChildren(...days.map(d => new Option(dayName(d), d)));
+  $("book").date.selectedIndex = days.length === 3 && new Date(days[0] + "T00:00").getDay() === 1 ? 0 : 1;  // tomorrow, so nobody books a time that has already passed. On a Sunday today is not in the list
+  toggle("plan", "book", $("book").hidden);
+};
+$("details").onclick = () => toggle("details", "facts", $("facts").hidden);
+$("show-results").onclick = () => { current = null; closed(); showChat(); loadList(); };
+for (const b of document.querySelectorAll(".back")) b.onclick = () => history.state?.open ? history.back() : showList();
+addEventListener("popstate", showList);
 $("more").onclick = () => { limit += 50; loadList(); };
 let typing; $("search").oninput = () => { clearTimeout(typing); typing = setTimeout(() => { limit = 50; loadList(); }, 250); };
-["status", "reason", "lang", "brand", "source"].forEach(k => $(k).onchange = () => { limit = 50; loadList(); });
+const menus = ["status", "reason", "lang", "brand", "source"];
+menus.forEach(k => $(k).onchange = () => {
+  const on = menus.filter(m => $(m).selectedIndex > 0).length;
+  $("filter").textContent = on ? `Filter (${on})` : "Filter"; limit = 50; loadList();
+});
+$("filter").onclick = () => $("filter").setAttribute("aria-expanded", !($("filters").hidden = !$("filters").hidden)) || $("filters").hidden || $("filters").scrollIntoView({block: "nearest"});
 const quiet = f => () => document.hidden || f().catch(() => {});
-loadList(); setInterval(quiet(loadList), 5000); setInterval(quiet(loadChat), 3000);
+loadList().catch(() => { if (!drawn) $("rows").replaceChildren(el("p", "The list did not load. Trying again.")); }); setInterval(quiet(loadList), 5000); setInterval(quiet(loadChat), 3000);
 </script>
 </body>
 </html>

@@ -1,26 +1,29 @@
 """The website: chat page, staff screen, judges' test hooks and the alarm clock."""
 import hashlib
+import hmac
 import logging
 import os
 import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
 
-load_dotenv(override=True)  # the project's .env wins over an old key saved in Windows. On Render there is no .env
+load_dotenv(override=True)  # the project's .env wins over an old key saved in Windows. Online there is no .env
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException  # noqa: E402
-from fastapi.responses import FileResponse  # noqa: E402
-from fastapi.security import HTTPBasic, HTTPBasicCredentials  # noqa: E402
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response  # noqa: E402
+from fastapi.responses import FileResponse, RedirectResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from . import understand  # noqa: E402
-from .agent import Agent  # noqa: E402
-from .db import Store, connect, events, messages  # noqa: E402
+from . import tms, understand  # noqa: E402
+from .agent import IST, Agent  # noqa: E402
+from .db import Store, connect, messages  # noqa: E402
+from .replies import T, example, example_day  # noqa: E402
 from .tms import Tms, TmsRejected, TmsUnavailable  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -31,44 +34,71 @@ PAGES = Path(__file__).parent / "pages"
 agent = Agent(Store(connect()))
 OUR_KEY = os.getenv("TMS_API_KEY") or ""
 WEBHOOK_PATH = hashlib.sha256(f"webhook:{OUR_KEY}".encode()).hexdigest()[:32]  # only the TMS is told this address
-look_now = threading.Event()
+ROUND = 180  # seconds one visit from the timer may work. Vercel stops us at 300, and the last request to the TMS may take 75
+tms.count = agent.store.take_turn  # all copies of the site share one request allowance
 
 
 @asynccontextmanager
 async def alarm_clock(_app):
-    """Every 20 seconds: retry unsaved fixes and send reminders. Every minute: look for new failed deliveries."""
+    """On an ordinary computer: work every 20 seconds, and look for new failed deliveries every minute.
+
+    On Vercel nothing runs between visits, so there a timer opens /api/tick instead (see vercel.json)."""
     stop = threading.Event()
 
-    def repeat(seconds, job, wake=None):
+    def repeat(seconds, job):
         while not stop.is_set():
-            try:
-                job()
-            except (TmsUnavailable, TmsRejected) as e:
-                log.warning("TMS problem, trying again later: %s", e)
-            except Exception:
-                log.exception("background job failed")
-            if wake:
-                wake.wait(seconds)
-                wake.clear()
-            else:
-                stop.wait(seconds)
+            safely(job)
+            stop.wait(seconds)
 
-    threading.Thread(target=repeat, args=(20, agent.tick_all), daemon=True).start()
-    if OUR_KEY and os.getenv("POLL_TMS", "1") == "1":
-        api = Tms(OUR_KEY)
-        if site := os.getenv("PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL"):
-            threading.Thread(target=register_webhook, args=(api, f"{site.rstrip('/')}/webhooks/tms/{WEBHOOK_PATH}"), daemon=True).start()
-        threading.Thread(target=repeat, args=(60, lambda: agent.poll(api), look_now), daemon=True).start()
+    if not os.getenv("VERCEL"):
+        threading.Thread(target=repeat, args=(20, agent.tick_all), daemon=True).start()
+        if polling():
+            threading.Thread(target=repeat, args=(60, find_new), daemon=True).start()
     yield
     stop.set()
-    look_now.set()
 
 
-def register_webhook(api: Tms, url: str):
+def polling() -> bool:
+    return bool(OUR_KEY) and os.getenv("POLL_TMS", "1") == "1"
+
+
+def safely(job, *args):
+    """Background work: a problem is written down, and the next job still gets its turn."""
     try:
-        api.webhook(url)
+        job(*args)
     except (TmsUnavailable, TmsRejected) as e:
-        log.warning("webhook not registered, polling still works: %s", e)
+        log.warning("TMS problem, trying again later: %s", e)
+    except Exception:
+        log.exception("background job failed")
+
+
+def look(until: float = float("inf")):
+    """Read new failed deliveries, one copy of the site at a time. Whoever is busy looks again if we ask meanwhile."""
+    store = agent.store
+    store.set_fact("look", "yes")
+    while store.fact("look") == "yes" and time.monotonic() < until:
+        with store.lock("feed", wait=False) as ours:
+            if not ours:
+                return
+            store.set_fact("look", "no")
+            agent.poll(Tms(OUR_KEY), until)
+
+
+def register_webhook():
+    """Tell the TMS once where to report new failed deliveries. If it fails, the timer still finds them."""
+    site = os.getenv("PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL") or os.getenv("VERCEL_PROJECT_PRODUCTION_URL")
+    if not site:
+        return
+    url = f"{site if '://' in site else 'https://' + site}".rstrip("/") + f"/webhooks/tms/{WEBHOOK_PATH}"
+    with agent.store.lock("webhook", wait=False) as ours:
+        if ours and agent.store.fact("webhook") != url:
+            Tms(OUR_KEY, patience=20).webhook(url)
+            agent.store.set_fact("webhook", url)
+
+
+def find_new(until: float = float("inf")):
+    safely(register_webhook)
+    look(until)
 
 
 app = FastAPI(title="Dellivery NDR Rescue", lifespan=alarm_clock, docs_url=None, redoc_url=None, openapi_url=None)
@@ -79,8 +109,13 @@ async def safe_headers(request, call_next):
     response = await call_next(request)
     response.headers.update({
         "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
-        "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+        "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+        # Fonts never change, so phones keep them. Styles are re-checked each time. Chats and staff data are never kept.
+        "Cache-Control": "public, max-age=31536000" if request.url.path.endswith(".woff2") else "no-cache" if request.url.path.startswith("/static/") else "no-store"})
     return response
+
+
+app.mount("/static", StaticFiles(directory=PAGES / "static"))
 
 
 @app.get("/health")
@@ -90,10 +125,25 @@ def health():
 
 @app.post("/webhooks/tms/{path}")
 def tms_webhook(path: str):
-    """The TMS says something is new. We don't trust or need the contents: we just look at the feed right away."""
+    """The TMS says something is new. We don't trust or need the contents: we just look at the feed right away.
+
+    The work is done before we answer, because Vercel may stop us afterwards."""
     if not secrets.compare_digest(path.encode(), WEBHOOK_PATH.encode()):
         raise HTTPException(404)
-    look_now.set()
+    safely(look, time.monotonic() + ROUND)
+    return {"ok": True}
+
+
+@app.get("/api/tick")
+def tick(request: Request):
+    """The timer's address: one round of retries, reminders and new failed deliveries. Closed unless CRON_SECRET is set."""
+    secret = os.getenv("CRON_SECRET")
+    if not secret or not secrets.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {secret}".encode()):
+        raise HTTPException(401)
+    until = time.monotonic() + ROUND
+    safely(agent.tick_all, until)
+    if polling():
+        safely(find_new, until)
     return {"ok": True}
 
 
@@ -123,13 +173,15 @@ def chat_page(cid: str):
 def chat_read(cid: str):
     """The long random id in the link is what lets a customer in, so nothing here goes beyond their own chat."""
     conv = _conversation(cid)
-    return {"brand": conv["brand"], "stopped": conv["status"] == "opted_out", "messages": _messages(cid)}
+    return {"brand": conv["brand"], "reason": conv["reason"], "stopped": conv["status"] == "opted_out", "lang": conv["state"]["lang"], "choices": agent.choices(conv),
+            "booked": agent.booking(conv), "messages": _messages(cid)}
 
 
 @app.post("/api/chat/{cid}")
 def chat_send(cid: str, body: ChatMessage):
-    _conversation(cid)
-    if sum(m["sender"] == "customer" for m in agent.store.rows(messages, cid)) >= 60:
+    conv = _conversation(cid)
+    full = sum(m["sender"] == "customer" for m in agent.store.rows(messages, cid)) >= 60
+    if full and (conv["status"] == "opted_out" or not understand.asks_to_stop(understand.clean(body.text))):  # a STOP always gets through
         raise HTTPException(429, "This chat is full. Please contact our team.")
     agent.receive(cid, body.text)
     return chat_read(cid)
@@ -142,21 +194,24 @@ class Demo(BaseModel):
     language: Literal["en", "hinglish", "hi", "ta"]
 
 
-_demos: list[float] = []
-
-
 @app.get("/")
 def home():
     return FileResponse(PAGES / "home.html")
 
 
+REASONS = Demo.model_fields["reason"].annotation.__args__
+
+
+@app.get("/api/examples")
+def examples():
+    today = datetime.now(IST).date()
+    return {"day": example_day(today).isoformat(), "chats": {reason: {lang: example(reason, lang, today) for lang in T["hello"]} for reason in REASONS}}
+
+
 @app.post("/api/demo")
 def demo(body: Demo):
-    now = time.monotonic()
-    _demos[:] = [t for t in _demos if now - t < 60]
-    if len(_demos) >= 6:  # open to everyone, so keep it from using up our TMS requests
+    if agent.store.take_turn("demo", 6, 60):  # open to everyone, so keep it from using up our TMS requests
         raise HTTPException(429, "Too many demo chats just now. Please try again in a minute.")
-    _demos.append(now)
     try:
         ndr = Tms(OUR_KEY, patience=20).new_test_case(body.reason, body.language)
     except (TmsUnavailable, TmsRejected):
@@ -166,13 +221,52 @@ def demo(body: Demo):
 
 # ---------- staff screen ----------
 
-_basic = HTTPBasic()
+STAY_LOGGED_IN = 12 * 60 * 60  # seconds: one working day
 
 
-def staff_only(who: HTTPBasicCredentials = Depends(_basic)):
+class Login(BaseModel):
+    password: str = Field(max_length=200)
+
+
+def _pass_card(until: str) -> str:
+    """What the browser keeps after a login: an end time, signed so nobody can make their own. A new password cancels every old one."""
+    key = f"{os.getenv('STAFF_PASSWORD')}:{OUR_KEY}".encode()
+    return f"{until}.{hmac.new(key, until.encode(), 'sha256').hexdigest()}"
+
+
+def logged_in(request: Request) -> bool:
+    card = request.cookies.get("staff", "")
+    until = card.partition(".")[0]
+    return bool(os.getenv("STAFF_PASSWORD")) and secrets.compare_digest(card.encode(), _pass_card(until).encode()) and int(until) > time.time()
+
+
+def staff_only(request: Request):
+    if not logged_in(request):
+        raise HTTPException(401, "Please log in again.")
+
+
+@app.get("/login")
+def login_page(request: Request):
+    return RedirectResponse("/ops", 303) if logged_in(request) else FileResponse(PAGES / "login.html")
+
+
+@app.post("/api/login")
+def login(body: Login, request: Request, response: Response):
     password = os.getenv("STAFF_PASSWORD") or ""
-    if not password or not secrets.compare_digest(who.password.encode(), password.encode()):
-        raise HTTPException(401, "Wrong password", {"WWW-Authenticate": "Basic"})
+    if agent.store.take_turn("login", 10, 60):  # ponytail: one counter for everyone, so a guesser can also delay staff for a minute. Count per visitor if that happens
+        raise HTTPException(429, "Too many wrong tries. Please wait a minute.")
+    if not password or not secrets.compare_digest(body.password.encode(), password.encode()):
+        raise HTTPException(401, "That password is not right. Please try again.")
+    agent.store.forget_turns("login")
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"  # the host speaks https for us
+    response.set_cookie("staff", _pass_card(str(int(time.time()) + STAY_LOGGED_IN)), max_age=STAY_LOGGED_IN, httponly=True, samesite="lax", secure=https)
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def logout(response: Response):
+    response.delete_cookie("staff")
+    return {"ok": True}
 
 
 ops = APIRouter(dependencies=[Depends(staff_only)])
@@ -185,9 +279,9 @@ class StaffAction(BaseModel):
     slot: Literal["", "morning", "afternoon", "evening"] = ""
 
 
-@ops.get("/ops")
-def ops_page():
-    return FileResponse(PAGES / "ops.html")
+@app.get("/ops")
+def ops_page(request: Request):
+    return FileResponse(PAGES / "ops.html") if logged_in(request) else RedirectResponse("/login", 303)
 
 
 @ops.get("/api/ops/conversations")
@@ -204,7 +298,7 @@ def ops_read(cid: str):
             "address": ndr.get("address"), "remark": ndr.get("courier_remark"), "attempt": ndr.get("attempt_no"), "amount": ndr.get("cod_amount"),
             "items": [i["name"] for i in ndr.get("items") or []], "booked": conv["state"]["booked"], "waiting": len(conv["state"]["outbox"]),
             "messages": _messages(cid),
-            "timeline": [{"kind": e["kind"], "detail": e["detail"], "at": e["at"].isoformat()} for e in agent.store.rows(events, cid)]}
+            "timeline": [{"kind": e["kind"], "detail": e["detail"], "at": e["at"].isoformat()} for e in agent.store.timeline(conv["awb"])]}
 
 
 @ops.post("/api/ops/conversations/{cid}")

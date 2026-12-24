@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#bbdbf8" data-light="#bbdbf8" data-dark="#0a1526">
+<title>Admin access</title>
+<link rel="icon" href="/static/icon.svg?v=2" type="image/svg+xml">
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/base.css">
+<style>
+body{min-height:100dvh;display:grid;place-items:center;padding:24px 20px 12vh;font-size:18px;background:linear-gradient(var(--sky-top),var(--sky-low)) fixed}
+main{width:100%;max-width:400px}
+#brand{display:flex;width:fit-content;align-items:center;gap:8px;min-height:44px;margin:0 auto 20px;font-weight:600;text-decoration:none}#brand img{width:32px;height:32px}
+form{display:grid;padding:28px;border-radius:20px;background:var(--card);box-shadow:var(--lift)}
+h1{font-size:28px;line-height:1.15;font-weight:600;margin-bottom:24px}
+label{font-size:16px;margin-bottom:8px}
+input{width:100%;height:52px;padding:0 16px;border:1px solid var(--edge);border-radius:12px;background:var(--card)}
+input:focus-visible{outline-width:2px;outline-offset:0}
+input[aria-invalid=true]{border-color:var(--bad)}
+#problem{margin-top:8px;font-size:16px;font-weight:600;color:var(--bad)}#problem:empty{display:none}
+button{min-height:52px;margin-top:20px;border:0;border-radius:12px;background:var(--press);color:var(--on-press);font-weight:600;transition:transform .14s var(--out),background-color .14s}
+button:active{transform:scale(.97)}button:disabled{cursor:wait;opacity:.75}
+@media(hover:hover) and (pointer:fine){button:not(:disabled):hover{background:var(--press-hover)}}
+@media(prefers-reduced-motion:reduce){button:active{transform:none}}
+</style>
+</head>
+<body>
+<main>
+  <a id="brand" href="/"><img src="/static/icon.svg?v=2" alt="">Dellivery NDR Rescue</a>
+  <form id="login">
+    <h1>Admin access</h1>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" maxlength="200" aria-describedby="problem" autofocus>
+    <p id="problem" role="alert"></p>
+    <button id="go">Log in</button>
+  </form>
+</main>
+<script>
+const box = document.getElementById("password"), go = document.getElementById("go"), problem = document.getElementById("problem");
+const wrong = text => { problem.textContent = text; box.setAttribute("aria-invalid", !!text); };
+document.getElementById("login").onsubmit = async e => {
+  e.preventDefault();
+  if (go.disabled) return;
+  wrong("");
+  if (!box.value) { wrong("Please type the password."); box.focus(); return; }
+  go.disabled = true; go.textContent = "Checking…";
+  try {
+    const r = await fetch("/api/login", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({password: box.value})});
+    if (r.ok) { location.replace("/ops"); return; }
+    const data = await r.json().catch(() => ({}));
+    wrong(typeof data.detail === "string" ? data.detail : "That did not work. Please try again.");
+  } catch { wrong("Not sent. Check your connection and try again."); }
+  go.disabled = false; go.textContent = "Log in"; box.select();
+};
+</script>
+</body>
+</html>

@@ -11,6 +11,7 @@ def fast(monkeypatch):
     clock = [0.0]
     monkeypatch.setattr(tms.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(tms.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(tms, "count", tms._count_here)
     tms._calls.clear()
     tms._pincodes.clear()
     return clock

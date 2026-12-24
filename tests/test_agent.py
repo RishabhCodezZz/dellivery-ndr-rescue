@@ -5,6 +5,7 @@ import pytest
 
 from app.agent import IST, REMIND_AFTER, Agent, pick_date
 from app.db import Store, connect, events, messages
+from app.replies import T, example
 from app.understand import Meaning
 from tests.eval_samples import SAMPLES, play
 from tests.fake_tms import FakeTms
@@ -358,7 +359,7 @@ def test_timeline_and_logs_have_no_private_details(caplog):
     caplog.set_level("INFO")
     c = Chat("ADDRESS_ISSUE")
     c.say("I am Kavya, 9167021521. Flat 302, Shanti Apartments, near SBI ATM, 400021", "yes")
-    seen = caplog.text + str(c.store.rows(events, c.id))
+    seen = (caplog.text + str(c.store.rows(events, c.id))).replace(c.id, "")  # the random chat id can contain "302" by chance
     for secret in ("Kavya", "9167021521", "Shanti", "302", "SBI", "400021"):
         assert secret not in seen
 
@@ -485,3 +486,74 @@ def test_all_300_samples_on_backup_rules():
     store = Store(connect("sqlite://"))
     for line in SAMPLES.open(encoding="utf-8"):
         assert play(json.loads(line), store)[0] == []
+
+
+# ---------- buttons a customer can tap ----------
+
+def taps(c):
+    return c.agent.choices(c.store.get(c.id))
+
+
+@pytest.mark.parametrize("lang", ["en", "hinglish", "hi", "ta"])
+@pytest.mark.parametrize("now", [WED, WED.replace(hour=17), WED.replace(hour=22), FRI, SAT, SAT.replace(hour=22)])
+def test_every_button_is_understood_without_the_ai(lang, now):
+    days = len(taps(Chat(lang=lang, now=now)))
+    assert 2 <= days <= 4
+    for i in range(days):
+        c = Chat(lang=lang, now=now)
+        c.say(taps(c)[i])
+        slots = taps(c)
+        assert 1 <= len(slots) <= 3
+        c.say(slots[-1])
+        yes, no = taps(c)
+        c.say(yes)
+        date, slot = c.booked[0]
+        assert slot == "evening" and c.agent.booking(c.store.get(c.id))["day"]
+        assert taps(c) == []
+    booked = set()
+    for i in range(days):  # every day button leads to its own day
+        c = Chat(lang=lang, now=now)
+        c.say(taps(c)[i])
+        c.say(taps(c)[-1])
+        c.say(taps(c)[0])
+        booked.add(c.booked[0][0])
+    assert len(booked) == days
+
+
+@pytest.mark.parametrize("lang", ["en", "hinglish", "hi", "ta"])
+def test_yes_no_and_return_buttons(lang):
+    c = Chat("COD_NOT_READY", lang=lang)
+    c.say(taps(c)[0])
+    assert c.tms.writes[0][0] == "payment-mode"
+    c = Chat("CUSTOMER_REFUSED", lang=lang)
+    c.say(taps(c)[1])
+    c.say(taps(c)[1])  # no, do not return it
+    assert not c.tms.writes
+    conv = c.store.get(c.id)
+    c.agent._ask(conv, "new_day_or_return", [])
+    c.store.save(conv, c.now)
+    c.say(taps(c)[-1])
+    c.say(taps(c)[0])
+    assert c.tms.writes[-1][0] == "rto" and taps(c) == []
+
+
+def test_no_buttons_after_stop_or_when_a_person_took_over():
+    c = Chat()
+    c.agent.staff(c.id, "takeover")
+    assert taps(c) == []
+    c = Chat()
+    c.say("STOP")
+    assert taps(c) == []
+
+
+@pytest.mark.parametrize("now", [WED, FRI, SAT])  # from Friday, two days ahead is a Sunday
+@pytest.mark.parametrize("lang", T["hello"])
+@pytest.mark.parametrize("reason", ["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "COD_NOT_READY", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED"])
+def test_the_example_chats_on_the_first_page_are_true(reason, lang, now):
+    c = Chat(reason, lang=lang, now=now)
+    chat = example(reason, lang, now.date())
+    for sender, text in chat:
+        if sender == "customer":
+            c.say(text)
+    real = [m["text"].replace("Plum", "Wakefit").replace("Kurta", "Pillow") for m in c.store.rows(messages, c.id)]
+    assert real == [text for _, text in chat]

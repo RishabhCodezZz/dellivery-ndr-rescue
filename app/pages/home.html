@@ -1,64 +1,185 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#bbdbf8" data-light="#bbdbf8" data-dark="#0a1526">
+<meta name="description" content="When a delivery fails, Dellivery NDR Rescue messages the customer, agrees on one fix and saves it.">
 <title>Dellivery NDR Rescue</title>
+<link rel="icon" href="/static/icon.svg?v=2" type="image/svg+xml">
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/base.css">
+<link rel="preload" href="/static/sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f5f5f5;color:#2d3142;font:16px/1.5 system-ui,"Nirmala UI",sans-serif}
-main{width:100%;max-width:440px}
-h1{font-size:28px;line-height:1.2;margin:0 0 8px}
-p{color:#4f5d75;margin:0 0 24px}
-label{display:block;font-weight:600;font-size:14px;margin:16px 0 6px}
-select,button{width:100%;min-height:48px;padding:0 14px;font:inherit;border-radius:8px}
-select{background:#fff;border:1px solid #9aa1b0;color:inherit}
-button{margin-top:24px;border:0;background:#bf4520;color:#fff;font-weight:600;cursor:pointer}
-button:hover{background:#a53a19}button:disabled{opacity:.6;cursor:wait}
-:focus-visible{outline:3px solid #2e5aa8;outline-offset:2px}
-#problem{color:#a02c12;min-height:24px;margin:12px 0}
-a{color:#2e5aa8}
+body{font-size:18px;overflow-x:clip}
+.wrap{max-width:1440px;margin:auto;padding-inline:clamp(20px,4.5vw,64px)}
+#top{overflow:hidden;background:linear-gradient(var(--sky-top),var(--sky-low))}
+nav{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-weight:600;padding-block:16px}
+.brand{display:flex;align-items:center;gap:8px;margin-right:auto}.brand br{display:none}.brand img{width:32px;height:32px}
+nav a{flex:none;display:grid;place-items:center;min-height:44px;padding:4px 16px;border-radius:12px;background:var(--card);font-weight:400;text-decoration:none;transition:transform .14s var(--out),background-color .14s}
+#try{display:grid;grid-template-columns:minmax(0,600px) minmax(0,526px);justify-content:space-between;gap:0 48px;align-items:center;min-height:calc(100svh - 76px)}
+#ask{padding-block:clamp(8px,2vh,20px) clamp(24px,6vh,72px)}
+h1{font-size:clamp(40px,min(5.5vw,9.4vh),80px);line-height:1.04;font-weight:500;letter-spacing:-.03em}
+.lead{font-size:clamp(18px,1.5vw,22px);color:var(--lead);margin:clamp(10px,2vh,18px) 0 clamp(14px,3vh,30px)}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{padding:0}
+.opts{display:grid;gap:2px;padding:8px;border-radius:20px;background:var(--card);box-shadow:var(--lift)}
+.opt{position:relative;display:flex;gap:8px;align-items:center;min-height:clamp(46px,6.6vh,56px);padding:4px 16px 4px 8px;border-radius:12px;font-size:18px;line-height:1.25;cursor:pointer;-webkit-user-select:none;user-select:none;transition:background-color .16s,color .16s,transform .14s var(--out)}
+.opt input,.lang input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.opt .mark{--s:40px;background:none}
+.opt:has(:checked){background:var(--press);color:var(--on-press);font-weight:600}
+.opt:has(:checked) .mark{color:var(--press-icon)}
+.opt:active,.lang label:active,nav a:active{transform:scale(.98)}
+.opt:has(:focus-visible),.lang label:has(:focus-visible){outline:3px solid var(--go);outline-offset:3px}
+.go{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:clamp(16px,3.6vh,36px)}
+.lang{display:flex;padding:4px;border-radius:16px;background:var(--card);box-shadow:var(--lift)}
+.lang label{position:relative;display:grid;place-items:center;min-height:48px;padding:4px 16px;border-radius:12px;transition:transform .14s var(--out),background-color .14s}
+.lang label:has(:checked){background:var(--press);color:var(--on-press);font-weight:600}
+#start{min-height:56px;min-width:160px;padding:8px 32px;border:0;border-radius:12px;background:var(--press);color:var(--on-press);font-size:20px;font-weight:600;transition:transform .14s var(--out),background-color .14s}
+#start:active{transform:scale(.97)}
+#start:disabled{cursor:wait;opacity:.75}
+#problem{flex-basis:100%;color:var(--bad);font-weight:600}
+#problem:empty{display:none}
+
+/* The phone runs off the bottom of the first screen; the result rests on it. */
+#show{position:relative;align-self:stretch;margin-top:clamp(0px,2vh,18px);min-height:470px}
+.phone{position:absolute;inset:0 88px 0 0;display:flex;flex-direction:column;padding:12px 12px 0;border-radius:54px 54px 0 0;background:var(--frame);box-shadow:var(--lift)}
+.screen{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border-radius:42px 42px 0 0;padding:clamp(16px,3vh,24px) 16px clamp(174px,21.5vh,194px)}
+.who{padding:0 8px 12px;border-bottom:1px solid var(--line)}
+.who b{display:block;font-size:18px;line-height:1.3;font-weight:600}.who span{color:var(--soft);font-size:16px}
+#example{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;margin:0;padding:16px 0 0;list-style:none;font-size:17px;line-height:1.42;gap:8px}
+#example li{padding:12px 16px;border-radius:16px;max-width:88%;background:var(--raised);align-self:flex-start;flex:none;transition:opacity .2s var(--out),transform .2s var(--out);transition-delay:calc(var(--i)*20ms)}
+#example li.customer{background:var(--go);color:var(--on);align-self:flex-end}
+@starting-style{#example li{opacity:0;transform:translateY(10px)}}
+.done{position:absolute;right:0;bottom:clamp(24px,6vh,56px);width:min(372px,100%);min-height:124px;padding:16px 24px;display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;border-radius:20px;background:var(--card);box-shadow:var(--lift),0 0 0 1px var(--line)}
+#day{font-size:92px;line-height:.95;font-weight:500;letter-spacing:-.04em;color:var(--go);font-variant-numeric:tabular-nums}
+.done .mark{--s:44px;background:none}.done .mark svg{width:100%;height:100%}
+#result{display:block;color:var(--soft);font-size:16px;line-height:1.35}
+#detail{display:block;font-size:20px;line-height:1.25;font-weight:600;white-space:pre-line}
+
+#how{padding-block:clamp(56px,11vh,120px)}
+#how .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px clamp(24px,6vw,96px);align-items:start}
+#how h2{font-size:clamp(32px,3.6vw,52px);line-height:1.08;font-weight:500;letter-spacing:-.02em;max-width:14em}
+#how ol{list-style:none;margin:0;padding:0}
+#how li{display:grid;gap:8px;padding-block:clamp(20px,3.4vh,34px);border-top:1px solid var(--line)}#how li:first-child{border:0;padding-top:4px}
+#how h3{font-size:clamp(20px,1.7vw,24px);line-height:1.25;font-weight:600}
+#how li p{color:var(--soft);max-width:36em}
+footer{border-top:1px solid var(--line)}
+footer p{color:var(--soft);padding-block:32px}
+
+@media(hover:hover) and (pointer:fine){
+  .opt:not(:has(:checked)):hover{background:var(--raised)}
+  .lang label:not(:has(:checked)):hover,nav a:hover,nav .theme:hover{background:var(--go-soft)}
+  #start:not(:disabled):hover{background:var(--press-hover)}
+}
+@media(max-width:1180px) and (min-width:861px){
+  #try{grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:0 36px}
+  .phone{right:28px}.done{padding:16px 20px;gap:16px;width:330px}#day{font-size:76px}#detail{font-size:18px}
+  .lang{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}.go fieldset{width:100%}.lang label{padding-inline:4px}#start{width:100%}
+}
+@media(max-width:860px){
+  #try{display:block;min-height:0;padding-inline:20px}
+  .brand,nav a{font-size:15px}.brand{white-space:nowrap;line-height:1.2}.brand img{width:28px;height:28px}nav{gap:8px}nav a{padding-inline:10px}
+  #ask{padding-block:12px 44px}
+  h1{font-size:clamp(40px,11.4vw,68px)}
+  .opt{min-height:52px}
+  .lang{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}.go fieldset{width:100%}.lang label{padding-inline:4px;font-size:17px;min-height:48px}
+  #start{width:100%}
+  #show{max-width:460px;margin:auto;min-height:0}
+  .phone{position:static;border-radius:46px 46px 0 0}.screen{border-radius:35px 35px 0 0;padding-bottom:204px}
+  #example{min-height:320px;overflow:visible}
+  .done{right:24px;left:24px;width:auto;bottom:32px;padding:16px 20px;gap:16px}#day{font-size:80px}#detail{font-size:18px}
+  #how .wrap{grid-template-columns:1fr}
+}
+@media(max-width:430px){.brand br{display:inline}}
+@media(prefers-reduced-motion:reduce){
+  @starting-style{#example li{transform:none}}
+  .opt:active,.lang label:active,nav a:active,#start:active{transform:none}#example li{transition-delay:0s}
+}
 </style>
 </head>
 <body>
+<div id="top">
+<header class="wrap"><nav aria-label="Main"><span class="brand"><img src="/static/icon.svg?v=2" alt=""><span>Dellivery <br>NDR Rescue</span></span><button type="button" class="theme" aria-label="Dark mode" aria-pressed="false"><svg class="icon" aria-hidden="true"><use class="moon" href="/static/marks.svg#moon"/><use class="sun" href="/static/marks.svg#sun"/></svg></button><a href="/ops">Admin access</a></nav></header>
 <main>
-  <h1>A delivery just failed. You are the customer.</h1>
-  <p>Pick what went wrong and we will message you, as we would a real customer.</p>
-  <form id="form">
-    <label for="reason">What went wrong?</label>
-    <select id="reason">
-      <option value="CUSTOMER_NOT_REACHABLE">I did not answer the phone</option>
-      <option value="ADDRESS_ISSUE">My address was wrong</option>
-      <option value="COD_NOT_READY">I had no cash ready</option>
-      <option value="FUTURE_DELIVERY_REQUESTED">I asked them to come later</option>
-      <option value="CUSTOMER_REFUSED">I refused the parcel</option>
-    </select>
-    <label for="language">Your language</label>
-    <select id="language">
-      <option value="hinglish">Hinglish</option><option value="en">English</option>
-      <option value="hi">हिन्दी</option><option value="ta">தமிழ்</option>
-    </select>
-    <button>Start chat</button>
-    <p id="problem" role="alert"></p>
+  <form id="try" class="wrap">
+    <div id="ask">
+      <h1>Missed it?<br>Pick a new day</h1>
+      <p class="lead">When a delivery fails, our AI chat agrees on a fix with the customer. Try it yourself.</p>
+      <fieldset><legend class="sr">What went wrong?</legend><div class="opts">
+        <label class="opt"><input type="radio" name="reason" value="CUSTOMER_NOT_REACHABLE" checked><i class="mark"><svg aria-hidden="true"><use href="/static/marks.svg#CUSTOMER_NOT_REACHABLE"/></svg></i><span>I did not answer the phone</span></label>
+        <label class="opt"><input type="radio" name="reason" value="ADDRESS_ISSUE"><i class="mark"><svg aria-hidden="true"><use href="/static/marks.svg#ADDRESS_ISSUE"/></svg></i><span>My address was wrong</span></label>
+        <label class="opt"><input type="radio" name="reason" value="COD_NOT_READY"><i class="mark"><svg aria-hidden="true"><use href="/static/marks.svg#COD_NOT_READY"/></svg></i><span>I had no cash ready</span></label>
+        <label class="opt"><input type="radio" name="reason" value="FUTURE_DELIVERY_REQUESTED"><i class="mark"><svg aria-hidden="true"><use href="/static/marks.svg#FUTURE_DELIVERY_REQUESTED"/></svg></i><span>I asked them to come later</span></label>
+        <label class="opt"><input type="radio" name="reason" value="CUSTOMER_REFUSED"><i class="mark"><svg aria-hidden="true"><use href="/static/marks.svg#CUSTOMER_REFUSED"/></svg></i><span>I refused the parcel</span></label>
+      </div></fieldset>
+      <div class="go">
+        <fieldset><legend class="sr">Your language</legend><div class="lang">
+          <label><input type="radio" name="language" value="en" checked>English</label><label><input type="radio" name="language" value="hinglish">Hinglish</label>
+          <label lang="hi"><input type="radio" name="language" value="hi">हिन्दी</label><label lang="ta"><input type="radio" name="language" value="ta">தமிழ்</label></div></fieldset>
+        <button id="start">Try the chat</button>
+        <p id="problem" role="alert"></p>
+      </div>
+    </div>
+    <section id="show" aria-label="Example chat for the problem you picked">
+      <div class="phone"><div class="screen">
+        <p class="who"><b>Dellivery</b><span>About your Wakefit order</span></p>
+        <ul id="example"></ul>
+      </div></div>
+      <p class="done"><b id="day" hidden></b><span class="mark" id="sign" aria-hidden="true"><svg><use href="/static/marks.svg#tick"/></svg></span><span><span id="result">New delivery booked</span><span id="detail"></span></span></p>
+    </section>
   </form>
-  <a href="/ops">Staff screen</a>
 </main>
+</div>
+<section id="how"><div class="wrap">
+  <h2>What happens after a delivery fails</h2>
+  <ol>
+    <li><h3>We write first</h3><p>The message fits the problem. A wrong address gets an address question, not “when are you free?”.</p></li>
+    <li><h3>The customer answers their way</h3><p>English, Hindi, Tamil or Hinglish, typed or tapped. “Kal nahi, parso shaam ko” is enough.</p></li>
+    <li><h3>Nothing is saved without a yes</h3><p>We read the day, address or return back to them. It is saved only after they agree.</p></li>
+    <li><h3>A person can take over</h3><p>Staff see every chat, join when needed, and hand it back when they are done.</p></li>
+  </ol>
+</div></section>
+<footer><div class="wrap"><p>The chats here use practice parcels, not real orders.</p></div></footer>
 <script>
-const $ = id => document.getElementById(id), button = document.querySelector("button");
-$("form").onsubmit = async e => {
+const form = document.getElementById("try"), start = document.getElementById("start"), problem = document.getElementById("problem");
+const RESULT = {ADDRESS_ISSUE: ["Address updated", "The courier gets the new address"], COD_NOT_READY: ["Payment changed", "Pay online, no cash needed"], CUSTOMER_REFUSED: ["Return confirmed", "The parcel goes back to Wakefit"]};  // the other two book a new day
+let examples = null, shown = "";
+function show() {
+  const {reason, language} = Object.fromEntries(new FormData(form));
+  if (!examples || shown === reason + language) return;
+  shown = reason + language;
+  const day = new Date(examples.day + "T00:00"), part = o => day.toLocaleDateString("en-IN", o);
+  const [result, detail] = RESULT[reason] || ["New delivery booked", `${part({month: "long"})}\n${part({weekday: "long"})}\u00a0evening`];
+  document.getElementById("result").textContent = result; document.getElementById("detail").textContent = detail;
+  document.getElementById("day").textContent = day.getDate();
+  document.getElementById("day").hidden = !!RESULT[reason]; document.getElementById("sign").hidden = !RESULT[reason];
+  document.getElementById("example").lang = {hi: "hi", ta: "ta"}[language] || "en";
+  document.getElementById("example").replaceChildren(...examples.chats[reason][language].map(([who, text], i) => {
+    const li = Object.assign(document.createElement("li"), {className: who, textContent: text});
+    li.style.setProperty("--i", i);
+    return li;
+  }));
+  document.getElementById("example").scrollTop = 1e6;  // a long chat shows its newest messages, like a real one
+}
+form.onchange = show;
+document.fonts.addEventListener("loadingdone", () => { document.getElementById("example").scrollTop = 1e6; });  // our letters can arrive late and make the messages taller
+fetch("/api/examples").then(r => r.json()).then(data => { examples = data; show(); }).catch(() => {});
+form.onsubmit = async e => {
   e.preventDefault();
-  button.disabled = true; button.textContent = "Starting…"; $("problem").textContent = "";
+  if (start.disabled) return;
+  start.disabled = true; start.textContent = "Starting…"; problem.textContent = "";
+  const body = Object.fromEntries(new FormData(form));
   try {
-    const r = await fetch("/api/demo", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({reason: $("reason").value, language: $("language").value})});
+    const r = await fetch("/api/demo", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     const data = await r.json();
-    if (!r.ok) throw new Error(data.detail);
+    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "");
     location.href = "/chat/" + data.conversation_id;
   } catch (err) {
-    $("problem").textContent = err.message || "Something went wrong. Please try again.";
-    button.disabled = false; button.textContent = "Start chat";
+    problem.textContent = err.message && !(err instanceof TypeError) && !(err instanceof SyntaxError) ? err.message : "The chat did not start. Check your connection and try again.";
+    start.disabled = false; start.textContent = "Try the chat";
   }
 };
-addEventListener("pageshow", () => { button.disabled = false; button.textContent = "Start chat"; });
+addEventListener("pageshow", () => { start.disabled = false; start.textContent = "Try the chat"; show(); });
 </script>
 </body>
 </html>
