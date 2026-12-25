@@ -167,7 +167,7 @@ _LANDMARKS = [
     re.compile(rf"(?:^|[,;।]\s*){_X}\s+(?:அருகில்|அருகே|பக்கத்தில்|எதிரில்|பின்னால்)(?:\s+உள்ளது)?{_END}"),
 ]
 _LEAD_IN = re.compile(
-    r"^(?:(?:(?:my|the|mera|मेरा|என்) )?(?:address|pata|पता|முகவரி) (?:is |to )?(?:galat|wrong|incorrect|गलत|தவறு)(?: hai| है)?(?=\s*[:,;-])|(?:wrong|galat) address(?=\s*[:,;-])|sorry|actually|yes|no|haan|hi|hello|please|pls|it is|it's|its|this is|i am at|i live (?:at|in)|deliver (?:it )?(?:to|at)|send (?:it )?to|change (?:it )?to"
+    r"^(?:(?:(?:my|the|mera|मेरा|என்) )?(?:address|pata|पता|முகவரி) (?:is |to )?(?:galat|wrong|incorrect|गलत|தவறு)(?: hai| है)?(?=\s*[:,;-])|(?:wrong|galat) address(?=\s*[:,;-])|(?:sorry|actually|yes|no(?!\.? ?\d)|haan|hi|hello|please|pls)(?!\w)|it is|it's|its|this is|i am at|i live (?:at|in)|deliver (?:it )?(?:to|at)|send (?:it )?to|change (?:it )?to"
     r"|(?:my|the|full|correct|new|right|complete|current|sahi|naya|pura|poora|mera|update(?:d)?|delivery|सही|नया|पूरा|मेरा|சரியான|புதிய|புது|முழு|என்)\s+(?=.*(?:address|pata|पता|முகவரி))"
     r"|(?:address|addr|pata|पता|முகவரி)(?!\s+(?:galat|wrong|गलत|தவறு))\s*(?:is|hai|yeh hai|ye hai|है|यह है|:|-)*"
     r"|yeh hai|ye hai|यह है|माफ़ कीजिए|மன்னிக்கவும்)[\s,:;-]*", re.I)
@@ -176,9 +176,40 @@ _POLITE = re.compile(r"[\s,]+(?:(?:please|pls|plz|kindly|jaldi) )*(?:deliver|sen
                      r"(?: (?:it|there|here|fast|soon|quickly|asap|now|please|pls|yahan|wahan|jaldi))*$", re.I)
 _OLD_PIN = re.compile(r"[\s,]*\b(?:not|instead of|old(?: one)?(?: was| is)?|you have)\s+(?:pin ?code )?\d{6}(?!\d)|[\s,]*(?<!\d)\d{6}\s+(?:nahi|nahin|nhi|(?:is )?(?:galat|wrong)|नहीं|गलत|இல்லை|தவறு)(?!\w)(?: hai| है)?", re.I)
 _CALL_ME = re.compile(r"[\s,]*(?:\b(?:and|please|pls|you can|call|phone|ring|contact|mobile|number|no|me|my|on|at|is|ph)\b[\s.:]*)*\[PHONE\]", re.I)
+# "near my house", "landmark is wrong": no landmark in there
+_NOT_A_LANDMARK = re.compile(r"(?:galat|wrong|incorrect|गलत|தவறு|(?:(?:my|our|the|your|mere|hamare|apne|मेरे|हमारे|என்|எங்கள்) )*(?:house|home|building|place|society|area|gate|flat|address|location|ghar|घर|मकान|வீட்டு|வீட்டின்))$", re.I)
 _NO_LANDMARK = ("nahi", "nahin", "nhi", "none", "no", "nothing", "नहीं", "இல்லை")
 # Ends a sentence only after a 3+ letter word or a pincode, so "Flat no. 3" and "St. Mary" stay whole.
 _SENTENCE = re.compile(r"(?<=[।!?])\s*|(?<=[^\s\d.,]{3})\.\s+|(?<=\d{5})\.\s+")
+
+
+# ---------- "galat address likh diya tha, sahi yeh hai: 77 Nehru Nagar": the talk before the address ----------
+
+_WAS_WRONG = words("wrong", "incorrect", "incomplete", "mistake", "typo", "not", "old", "galat", "adhu?oo?ra", "purana", "thapp[ua]", "गलत", "अधूरा", "पुराना", "தவறு", "தப்பா", "பழைய")
+_HERE_IT_IS = words("it is", "it's", "(?:new|correct|right|sahi|naya) (?:one|address|pata) (?:is|hai)", "(?:sahi )?yeh? hai", "यह है", "सही पता है")
+_TALKING = words(
+    "address", "addr", "pata", "wrong", "incorrect", "incomplete", "missing", "typo", "mistake", "sorry", "was", "is", "are", "it's", "its", "should be", "(?:moved|shifted)(?: \\w+){0,3} to", "moved", "shifted", "now(?: at)?",
+    "galat", "adhu?oo?ra", "tha", "thi", "hai", "hain", "yeh?(?: lo)?", "likh\\w*(?: (?:lo|lijiye|lena|do))?", "note(?: it)?(?: down| kar\\w*)?", "(?:sahi|correct|right)(?= one| hai|\\s*[:,-])", "ghar ka (?:number|no)", "thapp[ua]",
+    "पता", "गलत", "अधूरा", "था", "थी", "है", "हैं", "यह", "ये", "लिख\\S*(?: लो)?", "घर का नंबर", "முகவரி", "தவறு", "தப்பா", "இருக்கு", "சரியானது", "சரியான")
+
+
+def _without_talk(text: str) -> str:
+    """Cut off what was said before the address itself. Names such as "Rose Apartments, Flat 12" stay."""
+    number = re.search(r"\d", text)
+    if not number:
+        return text
+    if cuts := [m for m in re.finditer(r"\bshould be\b", text, re.I)] + [m for m in _HERE_IT_IS.finditer(text) if _WAS_WRONG.search(text[:m.start()])]:
+        rest = text[max(m.end() for m in cuts):]  # "Flat 3 is wrong, it should be Flat 4"
+        if re.search(r"\d", rest):
+            return rest
+    before = text[:number.start()]
+    ends = [m.end() for m in _TALKING.finditer(before)]
+    if (colon := before.rfind(":")) >= 0 and not (_ADDRESS_WORD.search(before[:colon]) or re.search(r"(?:no|number|नंबर|எண்)\W*$", before[:colon], re.I)):
+        ends.append(colon + 1)
+    end = max(ends, default=0)
+    if _PLACE.search(before[:end]) and not _WAS_WRONG.search(before[:end]):  # "Shanti Nagar mein ghar hai, number 14"
+        return text
+    return text[end:]
 
 
 # ---------- "..., 400058, kal shaam ko bhej do": the day and time are not part of the address ----------
@@ -231,6 +262,10 @@ def hide_places(text: str) -> str:
     return text
 
 
+def _landmark(text: str) -> re.Match | None:
+    return next((m for p in _LANDMARKS if (m := p.search(text)) and not _NOT_A_LANDMARK.match(m[1].strip(" .-"))), None)
+
+
 def find_address(text: str, expecting: str | None = None) -> tuple[dict, str]:
     """Pull line1, landmark and pincode out of a message. Also returns the message with them hidden.
 
@@ -248,8 +283,9 @@ def find_address(text: str, expecting: str | None = None) -> tuple[dict, str]:
         is_address = (
             _PIN.search(sentence) or (has_pin and _BARE_PIN.search(sentence))
             or (numbered and _ADDRESS_WORD.search(sentence))
-            or (_ADDRESS_WORD.search(sentence) and any(p.search(sentence) for p in _LANDMARKS) and (has_pin or expecting))
+            or (_ADDRESS_WORD.search(sentence) and _landmark(sentence) and (has_pin or expecting))
             or (expecting and _PLACE.search(sentence))
+            or (expecting and not timing and len(sentence.split()) <= 8 and _landmark(sentence))  # "SBI ATM ke paas"
             or (numbered and expecting in ("address", "line1") and not timing))
         if is_address:
             body.append(sentence)
@@ -271,23 +307,20 @@ def find_address(text: str, expecting: str | None = None) -> tuple[dict, str]:
             rest = re.sub(r"^, |, $", "", rest)
             for p in (_PIN, _BARE_PIN):  # an old pincode mentioned beside the new one is not part of the address
                 rest = p.sub("", rest)
-        for pattern in _LANDMARKS:
-            if m := pattern.search(rest):
-                mark, before, after = m[1].strip(" .-"), rest[:m.start()], rest[m.end():]
-                if mark.lower() in ("galat", "wrong", "incorrect", "गलत", "தவறு"):  # says it is wrong, not what it is
-                    continue
-                mark = "-" if mark.lower() in _NO_LANDMARK else mark
-                if re.search(r"\d", mark) and not re.search(r"\d", before + after) and len(mark.split()) > 3:
-                    # "Flat 302 Shanti Apartments SBI ATM ke paas" with no commas: the last two words are the landmark
-                    parts = mark.split()
-                    before, mark = before + " " + " ".join(parts[:-2]), " ".join(parts[-2:])
-                found["landmark"] = mark
-                rest = before.rstrip(" ,;") + ", " + after.lstrip(" ,;")
-                break
+        if m := _landmark(rest):
+            mark, before, after = m[1].strip(" .-"), rest[:m.start()], rest[m.end():]
+            mark = "-" if mark.lower() in _NO_LANDMARK else mark
+            if re.search(r"\d", mark) and not re.search(r"\d", before + after) and len(mark.split()) > 3:
+                # "Flat 302 Shanti Apartments SBI ATM ke paas" with no commas: the last two words are the landmark
+                parts = mark.split()
+                before, mark = before + " " + " ".join(parts[:-2]), " ".join(parts[-2:])
+            found["landmark"] = mark
+            rest = before.rstrip(" ,;") + ", " + after.lstrip(" ,;")
+        rest = _without_talk(rest)
         while (shorter := _LEAD_IN.sub("", rest.strip(" ,;:-."), count=1)) != rest:
             rest = shorter
         rest = _TAIL.sub("", _POLITE.sub("", re.sub(r"\s*,[\s,]*", ", ", rest).strip(" ,.;"))).strip(" ,")
-        if len(rest) > 2 and (re.search(r"\d", rest) or _ADDRESS_WORD.search(rest)) or rest.isdigit() and expecting == "line1":
+        if len(rest) > 2 and (re.search(r"\d", rest) or _ADDRESS_WORD.search(rest)) or rest.isdigit() and expecting in ("address", "line1"):
             found["line1"] = rest[:200]
     masked = re.sub(r"\d{4,}", "[NUMBER]", " ".join(k if k == "[ADDRESS]" else k.rstrip(". ") + "." for k in kept))
     return found, masked
@@ -476,7 +509,7 @@ _RULES = {
     "prepaid": re.compile(
         r"\b(?:online|upi|gpay|google pay|phone ?pe|paytm|payment link|pay (?:now|by card)|(?:debit|credit) card|net ?banking|prepaid)\b|ऑनलाइन|यूपीआई|पेमेंट लिंक|ஆன்லைன|யூபிஐ|யுபிஐ"
         r"|फ़?ोन ?पे|जी ?पे|गूगल ?पे|पेटीएम|ஜி ?பே|கூகுள் ?பே|போன் ?பே|\bcash\b.{0,40}\bother way\b", re.I),
-    "pay_cash": re.compile(r"\b(?:cash (?:is )?ready|cash (?:hi )?(?:dunga|dungi|de dunga|de dungi|ready hai)|pay (?:by |in )?cash|(?<!not )(?<!n't )have (?:the )?cash)\b|(?:कैश|नकद) (?:दूंगा|दूँगा|दूंगी|तैयार)", re.I),
+    "pay_cash": re.compile(r"\b(?:cash (?:is )?ready|cash (?:hi )?(?:dunga|dungi|de dunga|de dungi|ready hai)|(?<!'t )(?<!not )(?<!cant )(?<!wont )pay (?:by |in )?cash|(?<!not )(?<!n't )have (?:the )?cash)\b|(?:कैश|नकद) (?:दूंगा|दूँगा|दूंगी|तैयार)", re.I),
     "human": re.compile(r"\b(?:human|agent|customer care|(?:talk|speak) to|call me|baat kara\w*|call kar\w*)\b|बात कराइए|कॉल कीजिए|फ़ोन करो|பேச வேண்டும்", re.I),
     "wrong_number": re.compile(r"\bwrong (?:number|person)|galat number|रॉन्ग नंबर|गलत नंबर|தவறான எண்|தவறான நம்பர்|ராங் நம்பர்", re.I),
     "off_topic": re.compile(
@@ -486,6 +519,21 @@ _RULES = {
         r"\b(?:which (?:order|item|product)|what (?:order|item|product|is this)|who (?:is this|are you)|how much|kaunsa order|kitna|kaun ho|kya order)\b|कौन सा ऑर्डर|कितना|कौन हो|எந்த ஆர்டர்|எவ்வளவு|யார்", re.I),
     "address": re.compile(r"\b(?:address|pata|pin ?code|house (?:no|number)|landmark)\b|पता (?:गलत|बदल)|पिनकोड|முகவரி|பின்கோடு", re.I),
 }
+
+
+# "I'll give cash", "paise ready hain": no wish to pay online, whatever our question was
+_MONEY = r"(?:cash|money|paisa|paise|paisey|nakad|panam|kaasu|कैश|नकद|पैसे|पैसा|பணம்|கேஷ்|காசு)"
+_GIVES_CASH = re.compile(
+    rf"\b(?:give|bring|keep|arrange|have|got|pay)\b(?: \w+){{0,2}} (?:{_MONEY}|amount)(?!{_W})|\bpay (?:\w+ )?on delivery\b"
+    rf"|(?<!{_W}){_MONEY}(?: [^\s,.]+){{0,3}} (?:ready|arranged|available|with (?:me|us|my \w+)|taiyaa?r|tayyar|(?:de )?(?:dunga|dungi|doonga|doongi|denge)|rakh\w+|thare\w*|tharuv\w+|kudu\w+|iruk\w+"
+    r"|तैयार|(?:दे )?(?:दूंगा|दूँगा|दूंगी|दूँगी|देंगे)|रख\S+|ரெடி\S*|தயார்|தர\S+|தருவ\S+|கொடுக்\S+|கொடுப்\S+|குடு\S+|இருக்கு)", re.I)
+_NO_CASH = re.compile(r"\b(?:no|not|don'?t|won'?t|can'?t|cannot|didn'?t|without|nahi|nahin|nhi|illa|illai|back|wapas|refund|how much|kitn[ae])\b|नहीं|वापस|कितन|இல்ல|திருப்பி|எவ்வளவு", re.I)
+_BY_PHONE = re.compile(r"\b(?:link|qr|scan\w*|transfer)\b|लिंक|லிங்க்", re.I)
+
+
+def _gives_cash(text: str) -> bool:
+    return (any(_GIVES_CASH.search(part) and not _NO_CASH.search(part) for part in re.split(r"[,.;!?।]+", text))
+            and not (_BY_PHONE.search(text) or _RULES["prepaid"].search(text)))
 
 
 # "is it paid?", "I already paid": a question about payment, not a request to change it
@@ -501,6 +549,10 @@ _ASKS = {
 
 
 _NOT_ONLINE = re.compile(r"\b(?:not|no|don'?t|won'?t|can'?t|cannot)\s+(?:\w+\s+){0,3}(?:online|upi|link|card)\b|(?:online|upi|link|card)\s+(?:\w+\s+)?(?:nahi|nahin|nhi|mat|not)\b|ऑनलाइन (?:\S+ )?नहीं", re.I)
+
+
+def _says_address_ok(text: str) -> bool:
+    return bool(_ADDRESS_OK.search(text) and not (_PART_WRONG.search(text) or _ADDRESS_ASKED.search(text)))
 
 
 def _away_then(text: str) -> tuple | None:
@@ -525,7 +577,9 @@ def by_rules(masked: str) -> Meaning:
             m.intents.discard("off_topic")
     if _ADDRESS_OK.search(text) and not _PART_WRONG.search(text):
         m.intents.discard("address")
-        m.address_ok = not _ADDRESS_ASKED.search(text)
+        m.address_ok = _says_address_ok(text)
+    if _gives_cash(text):
+        m.intents.add("pay_cash")
     if "prepaid" in m.intents and ("pay_cash" in m.intents or _NOT_ONLINE.search(text)):
         m.intents.discard("prepaid")
         if "pay_cash" not in m.intents:
@@ -668,7 +722,7 @@ _ASKING = words("when", "why", "how", "kab", "kyun", "kyu", "kaise", "but", "lek
 def _plain(m: Meaning, text: str) -> bool:
     """Is this message so simple that the word rules can be trusted without the AI?"""
     size, main = len(text.split()), m.intents - {"yes", "no"}
-    if main == {"reschedule"}:
+    if main - {"pay_cash"} == {"reschedule"}:
         days = sum(len(p.findall(text)) for name, p in _DAY_WORDS if name == m.day)
         times = {name for name, p in _SLOT_WORDS if p.search(text)}
         body = re.sub(r"^.*(?:nahi tha|band tha|फ़ोन बंद था|எடுக்கவில்லை|missed the call|was (?:travelling|busy|away|out))[.,।]?", "", text, flags=re.I)
@@ -694,10 +748,11 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     address, seen = find_address(bare, expecting)
     seen = hide(seen, name)
     rules, talk = by_rules(seen), small_talk(bare)
-    if (not address and not talk and expecting in ("line1", "landmark") and len(bare) <= 80 and "?" not in bare
+    address_ok = _says_address_ok(bare)  # also when the rest of that sentence is hidden: "address is correct, landmark is SBI ATM"
+    if (not address and not talk and not address_ok and expecting in ("line1", "landmark") and len(bare) <= 80 and "?" not in bare
             and rules.intents <= {"unclear", "address", "off_topic"} and len(bare.split()) <= 8):
-        near = next((m[1] for p in _LANDMARKS if (m := p.search(bare))), None) if expecting == "landmark" else None
-        address, seen = {expecting: (near or bare).strip(" .")}, "[ADDRESS]"  # "SBI ATM", answering "which landmark?"
+        near = _landmark(bare) if expecting == "landmark" else None
+        address, seen = {expecting: (near[1] if near else bare).strip(" .")}, "[ADDRESS]"  # "SBI ATM", answering "which landmark?"
         rules = by_rules(seen)
     simple = talk and talk != "nothing" or _ONLY_YES.match(bare) or _ONLY_NO.match(bare) or _plain(rules, seen)
     if address and not simple:  # nothing left to understand once the address is taken out
@@ -705,6 +760,8 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     masked = hide_places(seen)
     m = rules if simple else ask_ai(masked, context) or rules
     _still_wants_it(m, seen)
+    if "yes" in m.intents and _gives_cash(seen):  # "yes, I'll give cash" is no yes to paying online, whoever read it
+        m.intents = m.intents | {"pay_cash"}
     if m.source == "ai" and _away_then(seen) == (m.day, m.slot):  # the AI took the time to avoid for the time to come
         m.day = m.slot = None
         m.intents = m.intents - {"reschedule", "yes"} | {"no"}
@@ -716,7 +773,7 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     m.talk = talk
     m.exact_hour = bool(m.slot and _HOUR.search(bare))
     m.bare_no = bool(_BARE_NO.match(bare))
-    m.address, m.address_ok = address, rules.address_ok and not address
+    m.address, m.address_ok = address, address_ok and not address.keys() & {"line1", "pincode"}  # it may still need a landmark
     if address:
         m.intents = (m.intents - {"unclear", "no"}) | {"address"}
     return m, masked

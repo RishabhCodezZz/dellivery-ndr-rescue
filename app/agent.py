@@ -21,10 +21,12 @@ OPENERS = {  # failure reason -> first question
     "CUSTOMER_NOT_REACHABLE": "ask_when", "FUTURE_DELIVERY_REQUESTED": "ask_when", "ADDRESS_ISSUE": "ask_address",
     "COD_NOT_READY": "ask_pay_online", "CUSTOMER_REFUSED": "ask_want_it",
 }
-EXPECTING = {"ask_address": "address", "ask_line1": "line1", "ask_landmark": "landmark", "ask_pincode": "pincode"}
+EXPECTING = {"ask_address": "address", "ask_line1": "line1", "ask_street": "line1", "ask_landmark": "landmark", "ask_pincode": "pincode"}
 CITY_LANG = {"Chennai": "ta", "Coimbatore": "ta", "Bengaluru": "en", "Hyderabad": "en", "Pune": "en"}  # anywhere else: Hindi
 PIN_CITY = {"110": "Delhi", "226": "Lucknow", "302": "Jaipur", "400": "Mumbai", "411": "Pune", "500": "Hyderabad",
             "560": "Bengaluru", "600": "Chennai", "641": "Coimbatore", "800": "Patna"}
+ONLY_A_NUMBER = re.compile(r"(?:(?:flat|house|door|plot|h|makaa?n|मकान|घर|फ्लैट|வீடு|வீட்டு|கதவு|பிளாட்)\W*)?(?:(?:no|number|नंबर|எண்)\W*)?\w{0,2}-?\d{1,4}(?:/\d{1,3})?\w?", re.I)  # "Flat 9": which street?
+NOT_KNOWN = re.compile(r"\b(?:don'?t|do not) know|\bno (?:street|name)|(?:pata|maloom) (?:nahi|nahin|nhi)|(?:nahi|nahin|nhi) (?:pata|maloom|hai)|(?:पता|मालूम) नहीं|नहीं (?:पता|मालूम|है)|தெரிய(?:வில்லை|ல|ாது)|இல்லை", re.I)
 REMIND_AFTER = timedelta(minutes=float(os.getenv("REMIND_AFTER_MINUTES") or 60))
 
 
@@ -382,7 +384,7 @@ class Agent:
         if m.address_ok:
             if any(p["action"] == "address" for p in before):
                 wants.add("yes")  # we just read an address out to them
-            else:  # the one we had is right: stop asking
+            elif {**d.get("address", {}), **m.address}.keys() != {"landmark"}:  # the one we had is right: stop asking
                 d.pop("address", None)
                 wants.discard("address")
         was, asking = (d.get("date"), d.get("slot")), s["asked"] in EXPECTING
@@ -425,12 +427,19 @@ class Agent:
                     a.setdefault(part, value)
             if "line1" in new and "line1" in a and len(new["line1"]) < 12 and not any(c.isdigit() for c in a["line1"]):
                 new["line1"] = f"{new['line1']}, {a['line1']}"  # "14" completes "Kamaraj Nagar"
-            elif re.fullmatch(r"(?:(?:flat|house|door|plot|h)\W*)?(?:no\W*)?\w{0,2}-?\d{1,4}\w?", new.get("line1", ""), re.I) and re.match(r"[^,]*\d[^,]*, ", a.get("line1", "")):
+            elif "line1" in new and s["asked"] == "ask_street" and NOT_KNOWN.search(new["line1"]):
+                del new["line1"]
+            elif "line1" in new and ONLY_A_NUMBER.fullmatch(a.get("line1", "")) and (s["asked"] == "ask_street" or not any(c.isdigit() for c in new["line1"])):
+                if a["line1"].lower() not in new["line1"].lower() and not re.match(ONLY_A_NUMBER.pattern + r"(?!\w)", new["line1"], re.I):  # else they sent all of it again
+                    new["line1"] = f"{a['line1']}, {new['line1']}"  # "Kamaraj Nagar" completes "14"
+            elif ONLY_A_NUMBER.fullmatch(new.get("line1", "")) and re.match(r"[^,]*\d[^,]*, ", a.get("line1", "")):
                 new["line1"] += ", " + a["line1"].split(", ", 1)[1]  # "no, flat 4" keeps the street
             a.update(new)
             remark = (ndr.get("courier_remark") or "").lower()
             if a.get("pincode") and "line1" not in a and "house number" not in remark:
                 a["line1"] = ndr["address"]["line1"]  # only the pincode was wrong
+            if a.keys() == {"landmark"} and (m.address_ok or "landmark" in remark):  # only the landmark was missing
+                a.update(line1=ndr["address"]["line1"], pincode=ndr["address"]["pincode"])
             if ask := self._check_address(conv, a, first):
                 if asking and not m.address and was == (d.get("date"), d.get("slot")):  # nothing new, and the same question again
                     s["stuck"] = s.get("stuck", 0) + 1
@@ -479,6 +488,9 @@ class Agent:
         missing = [q for q, ok in (("ask_line1", has_number), ("ask_landmark", a.get("landmark")), ("ask_pincode", pin)) if not ok]
         if len(missing) == 3:
             return self._ask(conv, "ask_address", first)
+        if ONLY_A_NUMBER.fullmatch(a.get("line1", "")) and not s.get("street_asked"):
+            s["street_asked"] = True
+            return self._ask(conv, "ask_street", first)
         if missing[:1] == ["ask_line1"] == [s["asked"]]:  # they answered, but still without a house number
             s["no_number"] = s.get("no_number", 0) + 1
             if s["no_number"] == 2:
@@ -538,6 +550,8 @@ class Agent:
             return self._small_talk(conv, "nothing")
         if s["asked"] is None and s["done"]:
             return self._ask(conv, "what_to_change", [*first, self._say(conv, "okay")])
+        if s["asked"] == "ask_street":  # we asked once, that is enough
+            return self._collect(conv, Meaning(), {"address"}, first)
         if s["asked"] == "ask_landmark":  # there is no landmark: take the address without one
             s["draft"].setdefault("address", {})["landmark"] = "-"
             return self._collect(conv, Meaning(), {"address"}, first)

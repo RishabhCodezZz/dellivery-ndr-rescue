@@ -347,7 +347,7 @@ def test_those_who_wait_longest_come_first():
     d.agent.staff(d.id, "takeover")
     d.say("hello?? koi hai")
     rows = first.store.search(source="pilot")
-    assert [r["awb"] for r in rows] == ["A", "C", "B", "D", "E"]
+    assert [r["awb"] for r in rows] == ["A", "C", "D", "B", "E"]  # D is with a person, B never answered
     assert {r["awb"]: r["last_sender"] for r in rows}["D"] == "customer"
 
 
@@ -623,3 +623,109 @@ def test_visitors_practising_on_the_home_page_do_not_disturb_each_other():
     ids.append(c.agent.contact({**base, "awb": "T2", "ndr_id": "T2"}, demo=True))
     assert [c.store.get(i)["status"] for i in ids] == ["opted_out", "open", "open"]
     assert c.agent.receive(ids[1], "tomorrow evening")
+
+
+# ---------- found by the strict review of 25 December ----------
+
+@pytest.mark.parametrize("text", [
+    "sure, tomorrow morning I'll give cash", "Yes I have the money with me now, come tomorrow morning", "ok come tomorrow morning, I'll keep the money ready", "yes tomorrow morning, will pay cash on delivery", "yes, I was not home. Come tomorrow morning, I'll give cash",
+    "yeah tomorrow morning is fine, cash will be with my wife", "haan paise ready hain, kal subah aao", "haan kal subah aao, paise de dunga", "हाँ, अब पैसे तैयार हैं, कल सुबह आइए", "हाँ कल सुबह आइए, नकद दे दूँगा",
+    "ஆமா, நாளை காலை பணம் தரேன்", "ஆமா, பணம் ரெடியா இருக்கு, நாளை காலை வாங்க", "seri, naalai kaalai panam tharen"])
+def test_a_customer_who_will_pay_cash_is_not_switched_to_online(text):
+    c = Chat("COD_NOT_READY")
+    c.say(text, "yes")
+    assert actions(c) == ["reattempt"] and c.booked == [("24", "morning")]
+
+
+def test_the_ai_cannot_miss_the_cash(monkeypatch):
+    monkeypatch.setattr(u, "ask_ai", lambda *a: u.Meaning({"yes", "reschedule"}, day="tomorrow", slot="morning", source="ai"))
+    c = Chat("COD_NOT_READY")
+    c.say("yes but after I am back, tomorrow morning I'll give cash", "yes")
+    assert actions(c) == ["reattempt"]
+
+
+@pytest.mark.parametrize("text", [
+    "yes, I don't have cash, come tomorrow morning", "haan cash nahi hai, kal subah aao", "हाँ, पैसे नहीं हैं, कल सुबह आइए", "ஆமா, பணம் இல்லை, நாளை காலை வாங்க", "yes, I can't pay cash. tomorrow morning"])
+def test_having_no_cash_is_not_a_promise_to_pay_cash(text):
+    assert "pay_cash" not in understand(text)[0].intents
+
+
+@pytest.mark.parametrize("text", ["I will pay the money online", "haan link bhej do, paise de dunga", "give me my money back", "paise wapas de do", "how much money do I have to give?"])
+def test_other_talk_about_money_is_not_a_promise_to_pay_cash(text):
+    assert "pay_cash" not in understand(text)[0].intents
+
+
+def test_yes_with_cash_agrees_to_the_day_we_read_out():
+    c = Chat("COD_NOT_READY")
+    c.say("tomorrow morning", "yes, I'll keep the cash ready")
+    assert actions(c) == ["reattempt"]
+
+
+@pytest.mark.parametrize("text, line1", [
+    ("bhai galat address likh diya tha, sahi yeh hai: 77 Nehru Nagar, SBI ke bagal mein, 226016", "77 Nehru Nagar"),
+    ("Sorry the address was incomplete, it should be 14/2 Palm Grove Road, near City Mall, 400050", "14/2 Palm Grove Road"),
+    ("There was a typo, correct one is House 51, Rose Lane, behind City Mall, 400050", "House 51, Rose Lane"),
+    ("address adhura tha, yeh lo: 5/11 Subhash Nagar, City Mall ke saamne, pin 400050", "5/11 Subhash Nagar"),
+    ("पता अधूरा था, सही पता है मकान 31, तिलक नगर, डाकघर के पास, 400050", "मकान 31, तिलक नगर"),
+    ("முகவரி தப்பா இருக்கு, சரியானது: எண் 14, பாரதி தெரு, கோவில் அருகில், 600050", "எண் 14, பாரதி தெரு"),
+    ("address thappu, correct address: No 14, Bharathi street, near City Mall, 600050", "No 14, Bharathi street"),
+    ("Actually we shifted last week to Flat 7, Lotus Court, near City Mall, 400050", "Flat 7, Lotus Court"),
+    ("Flat 3 is wrong, it should be Flat 4, MG Road, near City Mall, 400050", "Flat 4, MG Road")])
+def test_talk_before_the_address_is_not_part_of_it(text, line1):
+    assert understand(text, expecting="address")[0].address["line1"] == line1
+
+
+@pytest.mark.parametrize("line1", ["My Home Apartments, Flat 12", "Rose Apartments, Flat 12, Sector 4", "Flat 12, Sahi Residency, Sector 4", "Bhai Vir Singh Marg 14", "Shanti Nagar mein ghar hai, number 14", "Hill Road, Flat 12", "Noida Sector 14", "Flat 9, Correct Tower, Plot 3"])
+def test_names_of_buildings_are_not_talk(line1):
+    assert understand(f"{line1}, near City Mall, 400050", expecting="address")[0].address["line1"] == line1
+
+
+@pytest.mark.parametrize("first, second, line1", [
+    ("ghar ka number 12 hai", "Laxmi Colony, Andheri", "12, Laxmi Colony, Andheri"), ("Flat 9", "Sunrise Towers, MG Road", "Flat 9, Sunrise Towers, MG Road"),
+    ("it's house 27B", "Rosewood Lane, Bandra West", "house 27B, Rosewood Lane, Bandra West"), ("मकान नंबर 12", "नेहरू नगर", "मकान नंबर 12, नेहरू नगर"), ("12", "Andheri West", "12, Andheri West"), ("B-12", "Sector 9, Vashi", "B-12, Sector 9, Vashi"), ("Flat 9", "Flat 9, Hill Road", "Flat 9, Hill Road"), ("Flat 9", "Hill Road, Flat 9", "Hill Road, Flat 9"),
+    ("Flat 9", "I don't know the street", "Flat 9"), ("Flat 9", "no", "Flat 9")])
+def test_a_house_number_first_and_the_street_after_it(first, second, line1):
+    c = Chat("ADDRESS_ISSUE")
+    c.say(first, second, "City Mall", "400053", "yes")
+    assert c.tms.writes == [("address", {"line1": line1, "landmark": "City Mall", "city": "Mumbai", "pincode": "400053"})]
+
+
+def test_the_street_is_asked_only_once():
+    c = Chat("ADDRESS_ISSUE")
+    assert "street" in c.say("Flat 9")
+    assert "landmark" in c.say("Flat 9")
+
+
+SAME_HOUSE = ("address", {"line1": "108, Civil Lines", "landmark": "SBI ATM", "city": "Mumbai", "pincode": "400013"})
+
+
+@pytest.mark.parametrize("text", ["landmark is near SBI ATM", "SBI ATM ke paas", "SBI ATM ke paas hai"])
+def test_only_the_landmark_was_missing(text):
+    c = Chat("ADDRESS_ISSUE", remark="Could not locate, landmark needed")
+    assert "Civil Lines" not in c.say(text)
+    c.say("yes")
+    assert c.tms.writes == [SAME_HOUSE]
+
+
+@pytest.mark.parametrize("texts", [["landmark is near SBI ATM", "my address is correct"], ["The address is correct, landmark is SBI ATM"]])
+def test_a_landmark_for_an_address_that_is_right(texts):
+    c = Chat("ADDRESS_ISSUE")
+    c.say(*texts)
+    assert not c.tms.writes
+    c.say("yes")
+    assert c.tms.writes == [SAME_HOUSE]
+
+
+@pytest.mark.parametrize("text", ["The address is right. He never came near our building. Send him tomorrow morning", "address bilkul sahi hai, courier mere ghar ke paas aaya hi nahi. kal subah bhejo"])
+def test_the_address_is_right_and_near_our_building_is_no_landmark(text):
+    c = Chat("ADDRESS_ISSUE")
+    c.say(text, "yes")
+    assert c.tms.writes == [("reattempt", {"date": "2026-12-24", "slot": "morning"})]
+
+
+def test_a_chat_a_person_is_handling_is_listed_above_those_without_reply():
+    c = Chat()
+    for n, status in enumerate(["resolved", "no_reply", "human", "staff"]):
+        conv = c.store.get(Chat(store=c.store, awb=f"L{n}").id)
+        c.store.save({**conv, "status": status}, WED)
+    assert [r["status"] for r in c.store.search(source="pilot")][:3] == ["staff", "human", "no_reply"]

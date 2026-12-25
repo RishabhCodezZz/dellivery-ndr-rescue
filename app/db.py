@@ -239,8 +239,8 @@ class Store:
 
     def search(self, limit: int = 50, offset: int = 0, **filters) -> list[dict]:
         c, m = conversations.c, messages.c
-        rank = sa.case((c.status == "staff", 0), (c.status == "no_reply", 1), (c.status == "human", 2), else_=3)
-        waiting = sa.case((rank < 2, c.updated_at))  # who needs a person: longest wait first. All others: newest first
+        rank = sa.case((c.status == "staff", 0), (c.status == "human", 1), (c.status == "no_reply", 2), else_=3)
+        waiting = sa.case((c.status.in_(("staff", "no_reply")), c.updated_at))  # who needs a person: longest wait first. All others: newest first
         last_sender = sa.select(m.sender).where(m.conversation_id == c.id).order_by(m.id.desc()).limit(1).scalar_subquery()
         e = events.c  # why a person is needed: the newest reason we wrote down
         why = sa.select(sa.case((e.kind == "tms_unavailable", "TMS not answering"), else_=e.detail)).where(

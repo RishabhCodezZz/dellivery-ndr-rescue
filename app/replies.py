@@ -50,6 +50,12 @@ T = {
         "hi": "कृपया अपना मकान या फ्लैट नंबर और गली/इलाके का नाम भेजें।",
         "ta": "உங்கள் வீடு அல்லது பிளாட் எண்ணையும் தெரு/பகுதியின் பெயரையும் அனுப்புங்கள்.",
     },
+    "ask_street": {
+        "en": "And what is the street or area name?",
+        "hinglish": "Aur gali ya area ka naam kya hai?",
+        "hi": "और गली या इलाके का नाम क्या है?",
+        "ta": "தெரு அல்லது பகுதியின் பெயர் என்ன?",
+    },
     "no_number": {
         "en": "I could not find a house or flat number in your message. The courier needs it to reach you.",
         "hinglish": "Aapke message mein ghar ya flat number nahi mila. Courier ko pahunchne ke liye woh chahiye.",
