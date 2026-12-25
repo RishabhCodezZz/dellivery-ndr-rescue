@@ -81,7 +81,7 @@ Every colour has a night value under the same name, in `app/pages/static/base.cs
 - At night, what you press is pale with navy letters, and the customer's blue gets lighter with dark letters.
 - Cards are always a little lighter than what is behind them, so they still sit on top.
 - It follows the device until someone presses the moon or sun button. Then the browser remembers it.
-- The whole page fades over 0.45 seconds, because every colour changes at once. Only this and the typing dots last longer than 300ms. With reduced motion it is instant and the dots stay still.
+- The whole page fades over 0.45 seconds, because every colour changes at once. Only this, the typing dots and the Listen icon while it loads last longer than 300ms. With reduced motion it is instant and the others stay still.
 - Pages never write a colour code themselves, except for the browser bar. `tests/test_colours.py` checks this, and that every text can be read in both.
 
 ### Named Rules
@@ -125,12 +125,13 @@ Gently rounded: controls 10px to 12px, bubbles 16px, cards 20px. No pills. Spaci
 - **Light and dark button:** a moon or sun on the first page and in the chat header. On the staff page it is a link under "Results".
 - **Buttons:** main actions fill navy. When a question has two answers, the first (yes) is filled and the second is outlined. Press shrinks slightly.
 - **Bubbles:** ours are `raised` on the left; the customer's are blue on the right. Staff messages have a blue outline and the words "Dellivery team".
+- **Listen button:** a speaker icon and the word "Listen" beside the time in our bubbles. While it plays it says "Stop"; if it fails, the button itself says so.
 - **Status:** the list says why each customer needs a person. It is grouped: "Needs a person" (blue heading) first, then "No reply after a reminder", then "Person chatting", then "All other chats".
 
 ## Do's and Don'ts
 ### Do:
 - **Do** serve only our own files. The page security policy blocks outside fonts, scripts and images. No data: URLs.
-- **Do** keep motion under 300ms, apart from the two exceptions above. On the staff page only a pressed button moves, because people use it all day.
+- **Do** keep motion under 300ms, apart from the exceptions above. On the staff page only a pressed button moves, because people use it all day.
 - **Do** drop all sliding when reduced motion is on.
 - **Do** keep tap targets at least 44px.
 

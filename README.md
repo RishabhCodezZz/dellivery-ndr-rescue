@@ -2,6 +2,8 @@
 
 When a cash-on-delivery parcel can't be delivered, this app chats with the customer in English, Hinglish, Hindi or Tamil, agrees on a fix and saves it in Dellivery's TMS (their parcel system).
 
+**Try it:** https://dellivery-ndr-rescue-livid.vercel.app
+
 Word rules or an AI work out what the customer means. The rest is ordinary code: it checks what is allowed, asks for one "yes" and saves.
 
 | File | Job |
@@ -10,6 +12,7 @@ Word rules or an AI work out what the customer means. The rest is ordinary code:
 | `app/understand.py` | Hides private details, then works out the meaning (word rules for plain messages, AI models on Groq for the rest) |
 | `app/agent.py` | Applies Dellivery's rules and decides what happens next |
 | `app/replies.py` | Every sentence we can send, in four languages |
+| `app/voice.py` | Reads our messages aloud (the Listen button) with a Murf Falcon voice |
 | `app/db.py` | Stores chats and the timeline (Postgres, or a local file while developing) |
 | `app/main.py`, `app/pages/` | The website: customer chat, Admin access and its login, judges' test hooks and the background clock |
 | `vercel.json` | The timer that wakes the site every 15 minutes, and where it runs |
@@ -41,6 +44,7 @@ Several copies of the site can run at once. Chat locks and the TMS request count
 
 ## Known limits
 
+- Listen works for our automatic messages, not for ones the team types. Murf gets the words of that message, but "the one shown on your screen" instead of an address. If we ask about a wrong pincode, Murf does get that pincode. One chat can listen 40 times a day, and all visitors together 30 times a minute and 300 times a day, to protect the Murf credit.
 - There is no WhatsApp or SMS yet. The chat is a web page, so a customer needs the link.
 - On Vercel's free plan the timer runs every 15 minutes and may itself be up to 15 minutes late, so a reminder or a repeated save can come half an hour later than planned. On a paid plan, change `*/15` to `*` and `jitter` to 1 in `vercel.json` for every minute.
 - If the TMS keeps failing, an answer can take a little over a minute. The fix is kept and tried again later.

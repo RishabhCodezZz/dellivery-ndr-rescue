@@ -15,13 +15,14 @@ from dotenv import load_dotenv
 
 load_dotenv(override=True)  # the project's .env wins over an old key saved in Windows. Online there is no .env
 
+import httpx  # noqa: E402
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints  # noqa: E402
 from sqlalchemy.exc import DataError  # noqa: E402
 
-from . import tms, understand  # noqa: E402
+from . import tms, understand, voice  # noqa: E402
 from .agent import IST, Agent  # noqa: E402
 from .db import Store, connect, messages  # noqa: E402
 from .replies import T, example, example_day  # noqa: E402
@@ -187,7 +188,7 @@ def chat_read(cid: str):
     """The long random id in the link is what lets a customer in, so nothing here goes beyond their own chat."""
     conv = _conversation(cid)
     return {"brand": conv["brand"], "reason": conv["reason"], "stopped": conv["status"] == "opted_out", "lang": conv["state"]["lang"], "choices": agent.choices(conv),
-            "booked": agent.booking(conv), "messages": _messages(cid)}
+            "booked": agent.booking(conv), "messages": _messages(cid), "voice": bool(os.getenv("MURF_API_KEY"))}
 
 
 @app.post("/api/chat/{cid}")
@@ -198,6 +199,22 @@ def chat_send(cid: str, body: ChatMessage):
         raise HTTPException(429, "This chat is full. Please contact our team.")
     agent.receive(cid, body.text)
     return chat_read(cid)
+
+
+@app.get("/api/chat/{cid}/voice/{n}")
+def chat_voice(cid: str, n: int):
+    """Message number n read aloud. Only our own automatic messages, so nobody can make us say, or pay for, other words."""
+    conv, said = _conversation(cid), _messages(cid)
+    if not os.getenv("MURF_API_KEY") or not 0 <= n < len(said) or said[n]["sender"] != "agent":
+        raise HTTPException(404, "Nothing to play")
+    day = 24 * 60 * 60
+    if agent.store.take_turn(f"voice:{cid}", 40, day) or agent.store.take_turn("voice", 30, 60) or agent.store.take_turn("voice-day", 300, day):  # one chat, then all visitors together: it protects our Murf credit
+        raise HTTPException(429, "Too many people are listening just now.")
+    try:
+        return Response(voice.speech(said[n]["text"], conv["state"]["lang"]), media_type="audio/mpeg")
+    except httpx.HTTPError as e:
+        log.warning("no voice from Murf: %s", getattr(getattr(e, "response", None), "status_code", type(e).__name__))
+        raise HTTPException(503, "The voice is not available just now.")
 
 
 # ---------- try it as a customer ----------
