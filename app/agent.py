@@ -82,7 +82,8 @@ class Agent:
         return conv, self._open(conv)
 
     def _open(self, conv: dict) -> list[str]:
-        return self._send(conv, [f"{self._say(conv, 'hello')} {self._question(conv)}"])
+        why = [self._say(conv, f"why_{conv['ndr']['reason_code']}")] if conv["ndr"].get("reason_code") in OPENERS else []
+        return self._send(conv, [" ".join([self._say(conv, "hello"), *why, self._question(conv)])])
 
     def _replace(self, cid: str):
         """The parcel failed again and has a new chat. The old one must not book, remind or count as rescued any more."""
@@ -120,7 +121,7 @@ class Agent:
             confirming_address = any(p["action"] == "address" for p in s["pending"])
             meaning, _ = understand(text, context=self._context(conv), expecting=EXPECTING.get(s["asked"]) or ("address" if confirming_address else None),
                                          name=(ndr.get("customer") or {}).get("name"))
-            self._event(conv, "message_received", f"{'+'.join(sorted(meaning.intents))} (read by {meaning.source})", meaning.cost_usd)
+            self._event(conv, "message_received", f"{meaning.talk or '+'.join(sorted(meaning.intents))} (read by {meaning.source})", meaning.cost_usd)
             log.info("conversation %s: %s", cid, sorted(meaning.intents))  # never the words: a detail we failed to hide would stay in the log
             s["lang"] = meaning.lang or s["lang"]
             if s.get("replaced") and "opt_out" not in meaning.intents:
@@ -310,6 +311,16 @@ class Agent:
         if wants & {"human", "wrong_number"} and not fixing:
             return [self._to_staff(conv, "wrong number" if "wrong_number" in wants else "asked for a person")]
 
+        returning = [p["action"] for p in s["pending"]] == ["rto"]
+        if m.talk == "nothing":
+            small = not returning and s["asked"] not in ("ask_pay_online", "ask_want_it")  # there "no thanks" is a plain no, and "nothing" could mean either
+        else:
+            small = m.talk and not (wants & {"yes", "no"} and (s["pending"] or s["asked"] in ("ask_pay_online", "ask_want_it")))  # "ok thanks" can be a yes
+        if small:
+            return self._small_talk(conv, m.talk)
+        if not fixing and wants != {"unclear"}:
+            s["confused"] = 0  # a person is only needed when we fail twice in a row
+
         first = []
         if "discount" in wants:
             first.append(self._say(conv, "no_discount"))
@@ -334,6 +345,8 @@ class Agent:
             return self._no(conv, first)
         if "discount" in wants and not s["pending"] and not s["booked"]:
             return self._ask(conv, "new_day_or_return", first)
+        if self._settled(conv):  # "what should we change?" is no longer open
+            s["asked"] = None
         if wants == {"order_question"} and s["done"] and not s["pending"] and s["asked"] is None:
             return [" ".join(first)]  # all is settled: answer what they asked and nothing else
         if first:
@@ -342,6 +355,25 @@ class Agent:
         if s["confused"] == 2:
             return [self._to_staff(conv, "not understood twice")]
         return [f"{self._say(conv, 'not_clear')} {self._question(conv)}"]
+
+    def _settled(self, conv: dict) -> bool:
+        """A delivery or a return is saved, and we are not in the middle of changing it."""
+        s = conv["state"]
+        return bool(s["booked"] or s["done"][-1:] == ["rto"]) and not s["pending"] and s["asked"] in (None, "what_to_change")
+
+    def _small_talk(self, conv: dict, kind: str) -> list[str]:
+        """Answer hello, "how are you", thanks, bye, "nothing" and "what?", then go on where we were."""
+        s = conv["state"]
+        s["confused"] = 0
+        if kind == "nothing":
+            if not (s["booked"] or s["done"][-1:] == ["rto"]) or s["asked"] == "ask_landmark":
+                return self._no(conv, [])
+            s.update(asked=None, pending=[], draft={})  # they gave up a change: what was saved stays
+        settled = self._settled(conv)
+        if settled:
+            s["asked"] = None
+        rest = "" if settled and kind in ("how", "thanks", "bye") else self._question(conv)
+        return [f"{self._say(conv, f'talk_{kind}')} {rest}".strip()]
 
     def _collect(self, conv: dict, m: Meaning, wants: set, first: list[str]) -> list[str]:
         """Add what they told us to what we already know, then ask for what is missing or for one yes."""
@@ -487,7 +519,7 @@ class Agent:
             return [" ".join([*first, *self._save_all(conv)])]
         if s["asked"] is None and s["done"]:
             return [self._say(conv, "all_set")]
-        if s["asked"] in EXPECTING or s["asked"] == "ask_slot":
+        if s["asked"] in EXPECTING or s["asked"] == "ask_slot" or s["asked"] == "what_to_change" and self._settled(conv):
             return [" ".join([*first, self._question(conv)])]
         return self._ask(conv, "ask_when", first)
 
@@ -496,13 +528,16 @@ class Agent:
         if s["pending"]:
             was = [p["action"] for p in s["pending"]]
             s.update(pending=[], draft={})
-            return self._ask(conv, "ask_when" if was == ["rto"] else "ask_address" if "address" in was else "what_to_change", first)
+            key = "ask_when" if was == ["rto"] else "ask_address" if "address" in was else "what_to_change"
+            return self._ask(conv, key, [*first, self._say(conv, "okay")] if key == "what_to_change" else first)
         if s["asked"] == "ask_want_it":
             return self._confirm(conv, [{"action": "rto", "body": {"reason": "Customer does not want the order"}}], first)
         if s["asked"] == "ask_pay_online":
             return self._ask(conv, "ask_when", first)
+        if s["asked"] == "what_to_change" and self._settled(conv):
+            return self._small_talk(conv, "nothing")
         if s["asked"] is None and s["done"]:
-            return self._ask(conv, "what_to_change", first)
+            return self._ask(conv, "what_to_change", [*first, self._say(conv, "okay")])
         if s["asked"] == "ask_landmark":  # there is no landmark: take the address without one
             s["draft"].setdefault("address", {})["landmark"] = "-"
             return self._collect(conv, Meaning(), {"address"}, first)
@@ -543,6 +578,8 @@ class Agent:
         returned = s["done"][-1:] == ["rto"]
         if "booking" in asks:
             out.append(self._say(conv, "booked", **s["booked"]) if s["booked"] else self._say(conv, "done_rto" if returned else "not_booked"))
+        if "change" in asks:
+            out.append(self._say(conv, "can_change"))
         if "payment" in asks:
             mode = ndr.get("payment_mode") or "COD"
             switching = any(p["action"] == "payment-mode" for p in s["pending"])
@@ -554,6 +591,8 @@ class Agent:
             out.append(self._say(conv, f"why_{ndr['reason_code']}" if ndr.get("reason_code") in OPENERS else "do_not_know"))
         if "address" in asks:
             out.append(self._say(conv, "address_new" if "address" in s["done"] else "address_old"))
+        if "help" in asks:
+            out.append(self._say(conv, "talk_what"))
         if "other" in asks:
             out.append(self._say(conv, "do_not_know"))
         if "order" in asks or not out:

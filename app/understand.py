@@ -23,7 +23,7 @@ LANGS = ("en", "hinglish", "hi", "ta")
 SLOTS = ("morning", "afternoon", "evening")
 INTENTS = ("reschedule", "address", "prepaid", "pay_cash", "return", "discount", "opt_out", "abuse",
            "off_topic", "order_question", "human", "wrong_number", "yes", "no", "unclear")
-ASKS = ("booking", "payment", "reason", "address", "order", "other")  # what an order_question is about
+ASKS = ("booking", "change", "payment", "reason", "address", "order", "help", "other")  # what an order_question is about
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 DAYS = ("today", "tomorrow", "day_after_tomorrow", "in_3_days", "later_than_3_days", *WEEKDAYS)
 
@@ -38,6 +38,7 @@ class Meaning:
     address: dict = field(default_factory=dict)  # line1, landmark, pincode: whichever were found
     address_ok: bool = False  # said the address we already have is right
     exact_hour: bool = False  # said "3 baje", which we cannot promise
+    talk: str | None = None  # the whole message is only "hello", "how are you", "thanks", "bye", "nothing" or "what"
     bare_no: bool = False  # only "nahi chahiye" or "vendam": no to the question, or no to the parcel?
     source: str = "rules"
     cost_usd: float = 0.0
@@ -360,6 +361,40 @@ def find_lang(text: str) -> str | None:
     return "en" if english else None
 
 
+# ---------- small talk ----------
+
+def _only(main: str, extra: str) -> re.Pattern:
+    return re.compile(rf"^\W*(?:(?:{extra})\W+)*(?:{main})(?:\W+(?:{main}|{extra}))*\W*$", re.I)
+
+
+_CALLED = r"sir|madam|ma'?am|bhai|bhaiya|bro|dear|ji|team|dellivery|there|जी|भाई|सर|சார்"
+_FINE = r"ok|okay|okey|k|yes|haan|great|good|nice|super|cool|fine|theek hai|thik hai|ठीक है|சரி|seri"
+_HELLO = r"hi+|hello+|hey+|helo|namaste|namaskar|vanakkam|good (?:morning|afternoon|evening)|नमस्ते|नमस्कार|हेलो|हैलो|வணக்கம்|ஹலோ|(?:காலை|மாலை) வணக்கம்"
+_BYE = r"bye+|good ?bye|good ?night|see (?:you|u|ya)|take care|have a (?:nice|good|great) day|alvida|phir milenge|बाय|अलविदा|शुभ रात्रि"
+# Not here, because it can mean more: "all good" (a yes), "rehne do" (a return), "no problem"
+_TALK = {
+    "nothing": _only(r"nothing(?: else| more)?(?: to change)?|never ?mind|nvm|no(?:pe)? thanks?|no thank (?:you|u)|no,? (?:i'?m |it'?s |all )?done|kuch (?:bhi )?(?:nahi|nahin|nhi)|कुछ (?:भी )?नहीं|(?:ஒன்றும்|ஒன்னும்|எதுவும்) (?:இல்லை|இல்ல)|onnum illai?",
+                     rf"no|nope|nahi|nahin|नहीं|இல்லை|thanks|thank you|{_FINE}|{_CALLED}"),
+    "thanks": _only(r"thanks?|thank ?(?:you|u)|thankyou|thn?x|tysm|ty|dhan[iy]+av?aa?d|shukriya|धन्यवाद|शुक्रिया|நன்றி|nandri",
+                    rf"(?:very|so) much|a lot|lots?|many|for (?:the |your |all )?(?:help|update|info|information|support|service|quick reply)|bahut|bohot|aapka|बहुत|आपका|ரொம்ப|மிக்க|மிகவும்|romba|{_FINE}|{_CALLED}|{_BYE}"),
+    "bye": _only(_BYE, rf"{_FINE}|{_CALLED}"),
+    "how": _only(r"how (?:are|r) (?:you|u|ya)(?: doing)?|how(?:'?s| is) it going|how do you do|(?:aap )?(?:kaise|kaisi) (?:ho|hai|hain)(?: aap)?|(?:आप )?(?:कैसे|कैसी) (?:हो|हैं)(?: आप)?|(?:நீங்கள் |நீங்க )?எப்படி (?:இருக்கீங்க|இருக்கிறீர்கள்|இருக்கிறீங்க)|நலமா|eppadi iruk\w+",
+                 rf"today|aaj|आज|{_HELLO}|{_CALLED}"),
+    "hello": _only(_HELLO, _CALLED),
+    "what": _only(r"what|huh|pardon|help|help me|what do you mean|(?:i )?(?:don'?t|do not|didn'?t|did not) (?:understand|get it)|not understood|kya|kya matlab|matlab|samajh (?:nahi|nahin|nhi) aaya|क्या|क्या मतलब|मतलब|समझ (?:में )?नहीं आया|என்ன|புரியவில்லை|புரியல|enna",
+                  _CALLED),
+}
+
+
+def small_talk(text: str) -> str | None:
+    """Which kind of small talk this is, if the whole message is nothing else."""
+    if len(text) > 60:
+        return None
+    if re.fullmatch(r"[?!.\s]*\?[?!.\s]*", text):
+        return "what"
+    return next((kind for kind, pattern in _TALK.items() if pattern.match(text)), None)
+
+
 # ---------- backup rules ----------
 
 _YES_WORD = (r"yes+|yep|yeah|yup|y|correct|right|sure|ok|okay|okey|k|done|confirm(?:ed)?|perfect|great|fine|haa?n|ha|ji|sahi|theek|thik|bilkul|hai|please|aama+|seri|kar do|chalega|चलेगा|"
@@ -458,6 +493,8 @@ _PAID = words("(?:is|was) (?:it|this|my order) (?:already )?(?:paid|cod|prepaid)
 _ASKS = {
     "payment": words("paid", "payment", "cod", "cash on delivery", "how much", "amount", "price", "kitna", "kitne paise", "कितना", "कितने पैसे", "भुगतान", "எவ்வளவு"),
     "booking": words("when", "time", "what time", "kab", "kitne baje", "booked?", "earlier", "कब", "कितने बजे", "எப்போது"),
+    "change": words("(?:which|what) (?:days?|dates?|times?|slots?)(?: \\w+)? (?:available|possible|free)", "(?:can|could|may) i (?:still |also )?(?:change|reschedule)(?: (?:it|the (?:day|date|time|slot|delivery)))?(?: later)?(?=\\W*$)"),
+    "help": words("are you (?:a |an )?(?:real|robot|bot|ai|machine)", "what (?:can|do) you do", "how (?:can|will) you help", "(?:can|could) you help(?: me)?(?=\\W*$)", "kya kar sakte ho", "क्या कर सकते"),
     "reason": words("why", "kyun", "kyu", "kyon", "क्यों", "ஏன்"),
     "address": words("which address", "what address", "kis address", "kaunsa address", "किस पते", "எந்த முகவரி"),
 }
@@ -538,14 +575,16 @@ prepaid: wants to pay by UPI, QR/scanner, link or card, or has no cash and asks 
 return: does not want the parcel, wants to cancel, says keep it, or never ordered it
 discount: asks for a lower price, discount, refund, free delivery or compensation, even as a condition
 opt_out: asks us to stop MESSAGING them or remove their number ("stop bhejna band karo", "मैसेज मत करो")
-abuse: insults or anger with no request. "stop wasting my time", "परेशान मत करो", "baar baar message kyun" are abuse, NOT opt_out
-off_topic: nothing to do with the delivery. order_question: any question about this order, us, or what is booked or paid. "is it paid?", "cash on delivery or already paid?", "I already paid" are order_question, NOT prepaid or pay_cash
+abuse: insults or anger with no request. "stop wasting my time", "परेशान मत करो", "baar baar message kyun" are abuse, NOT opt_out. "I already told you" has no insult: unclear
+off_topic: nothing to do with the delivery. order_question: any question about this order, us ("are you a robot?", "what can you do?"), what is booked or paid, or whether the day can still be changed. "is it paid?", "cash on delivery or already paid?", "I already paid" are order_question, NOT prepaid or pay_cash
 human: wants a person or a phone call. wrong_number: says we have the wrong person
 yes / no: a plain answer to our last question. If they change something instead ("yes but morning", "make it later"), add that intent; do not say only yes
 unclear: none of these
 
 asks (only for order_question, else empty):
 booking: when it comes, where it is, what is booked, what we said before ("time?", "kab aaoge?", "what did I book?")
+change: which days or times are possible, or if it can be changed, without naming a new one ("can I change the time later?", "which days are available?")
+help: what we can do, or if we are a robot
 payment: paid or not, cash or online, how much, the payment link. reason: why it was not delivered
 address: which address it goes to. order: what the item is, which brand, who we are
 other: any other question, such as opening or checking the box before paying, size, warranty, courier's name or number, returns policy
@@ -654,13 +693,13 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     bare = bare[:1000]
     address, seen = find_address(bare, expecting)
     seen = hide(seen, name)
-    rules = by_rules(seen)
-    if (not address and expecting in ("line1", "landmark") and len(bare) <= 80 and "?" not in bare
+    rules, talk = by_rules(seen), small_talk(bare)
+    if (not address and not talk and expecting in ("line1", "landmark") and len(bare) <= 80 and "?" not in bare
             and rules.intents <= {"unclear", "address", "off_topic"} and len(bare.split()) <= 8):
         near = next((m[1] for p in _LANDMARKS if (m := p.search(bare))), None) if expecting == "landmark" else None
         address, seen = {expecting: (near or bare).strip(" .")}, "[ADDRESS]"  # "SBI ATM", answering "which landmark?"
         rules = by_rules(seen)
-    simple = _ONLY_YES.match(bare) or _ONLY_NO.match(bare) or _plain(rules, seen)
+    simple = talk and talk != "nothing" or _ONLY_YES.match(bare) or _ONLY_NO.match(bare) or _plain(rules, seen)
     if address and not simple:  # nothing left to understand once the address is taken out
         simple = re.sub(r"\[ADDRESS\]|[^\w]", "", seen) == "" or (rules.intents <= {"address", "no", "yes"} and len(seen.split()) <= 8)
     masked = hide_places(seen)
@@ -672,6 +711,9 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     if m.intents <= {"off_topic", "order_question", "abuse", "discount", "opt_out"}:
         m.day = m.slot = None  # "who won today's match?" is not asking for delivery today
     m.lang = find_lang(bare) or (m.lang if m.source == "ai" and len(bare.split()) > 1 else None)  # one word such as "time?" is no reason to switch
+    if talk and m.lang == "en":  # people of every language write "thanks" and "good morning"
+        m.lang = None
+    m.talk = talk
     m.exact_hour = bool(m.slot and _HOUR.search(bare))
     m.bare_no = bool(_BARE_NO.match(bare))
     m.address, m.address_ok = address, rules.address_ok and not address

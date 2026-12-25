@@ -139,10 +139,10 @@ def test_each_question_gets_its_own_answer(monkeypatch):
     c.say("tomorrow afternoon", "yes")
     paid = ask(c, monkeypatch, "payment")
     assert "not paid yet" in paid and "499" in paid and "booked" not in paid
-    assert "could not reach you" in ask(c, monkeypatch, "reason")
+    assert "couldn't reach you" in ask(c, monkeypatch, "reason")
     where = ask(c, monkeypatch, "address")
     assert "address on your order" in where and "Civil Lines" not in where  # may be the wrong person asking
-    assert "do not have that information" in ask(c, monkeypatch, "other")
+    assert "don't have that information" in ask(c, monkeypatch, "other")
     both = ask(c, monkeypatch, "payment", "booking")
     assert "not paid yet" in both and "booked for" in both
     assert "tell us" in paid

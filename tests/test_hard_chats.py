@@ -488,7 +488,7 @@ def test_asking_for_a_person_during_an_outage_is_not_forgotten():
     c = Chat()
     c.tms.down = True
     c.say("tomorrow evening", "yes")
-    assert "A person from our team" in c.say("I want to talk to a person")
+    assert "Someone from our team" in c.say("I want to talk to a person")
     c.tms.down = False
     assert "booked" in c.agent.tick(c.id)[0]
     assert c.status == "staff" and c.store.search(source="pilot")[0]["why"] == "asked for a person"
