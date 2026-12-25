@@ -2,9 +2,35 @@
 
 When a cash-on-delivery parcel can't be delivered, this app chats with the customer in English, Hinglish, Hindi or Tamil, agrees on a fix and saves it in Dellivery's TMS (their parcel system).
 
-**Try it:** https://dellivery-ndr-rescue-livid.vercel.app
+**Try it:** https://dellivery-ndr-rescue-livid.vercel.app. Pick a problem and a language, then chat as the customer. The staff screen is at `/ops`. It needs the staff password, which is not in this repository.
 
-Word rules or an AI work out what the customer means. The rest is ordinary code: it checks what is allowed, asks for one "yes" and saves.
+**Read first:** [the discovery note](docs/discovery.md), two pages on who this is for, how we measure it and what could go wrong.
+
+## How it works
+
+```mermaid
+flowchart TD
+    tms["Dellivery's TMS<br/>(parcel system)"]
+    agent["Agent<br/>checks the rules, asks for one yes"]
+    chat["Customer's web chat"]
+    reader["Message reader<br/>hides private details, then word rules or AI"]
+    db[("Postgres<br/>chats, timeline, unsaved fixes")]
+    ops["Staff screen<br/>all chats, takeover, results"]
+
+    tms -->|"1. failed delivery"| agent
+    agent -->|"2. question"| chat
+    chat -->|"3. answer"| reader
+    reader -->|"4. meaning"| agent
+    agent -->|"5. fix, after a yes"| tms
+    agent <--> db
+    db <--> ops
+```
+
+1. The TMS tells us about a failed delivery (webhook). A timer also checks, in case that message is lost.
+2. The first question fits the reason. Someone with a wrong address is asked for the address, not for a day.
+3. Phone numbers, addresses and the customer's name are hidden before the AI sees a message.
+4. The AI only picks meanings from a fixed list. Our own code decides what happens, and we wrote every automatic reply in advance, so the AI cannot promise a discount.
+5. Each fix is stored with its own number before it is sent. A retry uses the same number, so the TMS does not save it twice.
 
 | File | Job |
 |---|---|
@@ -15,9 +41,59 @@ Word rules or an AI work out what the customer means. The rest is ordinary code:
 | `app/voice.py` | Reads our messages aloud (the Listen button) with a Murf Falcon voice |
 | `app/db.py` | Stores chats and the timeline (Postgres, or a local file while developing) |
 | `app/main.py`, `app/pages/` | The website: customer chat, Admin access and its login, judges' test hooks and the background clock |
+| [`docs/design.html`](docs/design.html) | Our plan in pictures, from 23 December (download it and open it in a browser). It says there is no voice; we added the Listen button later |
 | `vercel.json` | The timer that wakes the site every 15 minutes, and where it runs |
 
+## For the judges: the test connection
+
+It is on when `EVAL_HOOKS=1`, as on the live site. Put your own TMS key and a failed delivery's AWB here:
+
+```bash
+SITE=https://dellivery-ndr-rescue-livid.vercel.app
+
+# 1. Start the chat. The parcel is read from the TMS with your key
+curl -X POST $SITE/api/eval/conversations -H "Content-Type: application/json" \
+  -d '{"awb": "YOUR_AWB", "tms_api_key": "YOUR_TMS_KEY"}'
+# {"conversation_id": "...", "messages": [{"text": "Hi, this is Dellivery. ..."}]}
+
+# 2. Send one customer message
+curl -X POST $SITE/api/eval/conversations/CONVERSATION_ID/messages -H "Content-Type: application/json" \
+  -d '{"text": "tomorrow evening"}'
+# {"messages": [{"text": "Delivery on ..., evening. Is this correct? (Yes / No)"}]}
+```
+
+- Step 2 answers after the TMS has replied to the save. If the TMS stays down for over a minute, the answer says the fix is noted but not saved yet, and we try again later.
+- After an address or online payment is saved, we still ask for a day, because the TMS books no new delivery by itself.
+- After the reply to a STOP, or while a person has taken over, no more messages come back.
+- Problems: 401 means the TMS refused the key, 404 that it has no failed delivery with that AWB, and 503 that it is not answering.
+
+## Bonus features
+
+| Feature | Try it on the live site |
+|---|---|
+| **Pincode check** with the TMS, before we accept an address | Choose "My address was wrong" and send `Flat 12, Rose Apartments, near City Mall, 560001`. The practice TMS does not deliver there, so we ask for another pincode. Then send `400013` |
+| **Replies in Hindi and Tamil script** | Choose हिन्दी or தமிழ், or just write in that script and the chat switches |
+
+Extra: a Listen button reads our messages aloud. It is not a phone call. We have not built calls to customers who don't reply, or separate settings for each brand.
+
+## Test results
+
+Measured on 25 December 2026.
+
+| Test | Result |
+|---|---|
+| Automatic tests (`pytest`) | 934 passed. 9 skipped: 7 need a Postgres database, 2 don't apply |
+| 300 sample chats, right outcome | 300 of 300 |
+| 16 hard messages that are not in the samples | First AI model 16, the two backup models 15 or 16, word rules alone 5 |
+| Replies lost on purpose, real TMS sandbox | A new day, an address, a return and a STOP were each saved once |
+
+**300 of 300 does not mean every customer is understood.** Many samples repeat, and word rules read all 499 messages, so that score says nothing about the AI. We also had an AI reviewer make up 138 new chats. The word rules alone got 107 right. We fixed some of the problems it found, and now they get 117. The AI scores are from an earlier run; we don't repeat it often because of the daily limit below.
+
+The staff screen shows the AI cost per rescued parcel in rupees. "Rescued" there means a new delivery is booked, not that the parcel arrived.
+
 ## Run it
+
+You need Python 3.12.
 
     pip install -r requirements.txt
     copy .env.example .env        # cp on Mac or Linux. Then fill in TMS_API_KEY, GROQ_API_KEY and STAFF_PASSWORD
@@ -42,8 +118,21 @@ With an empty Postgres, `pytest` also checks that two copies of the site never b
 
 Several copies of the site can run at once. Chat locks and the TMS request counter are in Postgres, so they still take turns. On an ordinary server the same code uses its own background clock and needs no timer.
 
+## Web addresses
+
+| Address | Who uses it |
+|---|---|
+| `/`, `/chat/{id}` | Customers: the practice page and the chat |
+| `/login`, `/ops` | Staff: log in, then all chats, filters, takeover and results |
+| `/api/eval/conversations`, `/api/eval/conversations/{id}/messages` | The judges' tests |
+| `/webhooks/tms/{secret}` | The TMS, to report a new failed delivery |
+| `/api/tick` | Vercel's timer: retries, reminders and new cases |
+| `/health` | Whoever runs the site: is a setting missing? |
+
 ## Known limits
 
+- Groq's free plan gives each AI model about 100 requests a day. We have three models. When all are used up, the word rules answer alone, and they are much weaker on unusual messages.
+- Private details written in an unusual way can still reach the AI: a phone number spelled out in words, some area names, or another person's name.
 - Listen works for our automatic messages, not for ones the team types. Murf gets the words of that message, but "the one shown on your screen" instead of an address. If we ask about a wrong pincode, Murf does get that pincode. One chat can listen 40 times a day, and all visitors together 30 times a minute and 300 times a day, to protect the Murf credit.
 - There is no WhatsApp or SMS yet. The chat is a web page, so a customer needs the link.
 - On Vercel's free plan the timer runs every 15 minutes and may itself be up to 15 minutes late, so a reminder or a repeated save can come half an hour later than planned. On a paid plan, change `*/15` to `*` and `jitter` to 1 in `vercel.json` for every minute.
