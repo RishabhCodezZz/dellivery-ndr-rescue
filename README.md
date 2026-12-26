@@ -8,6 +8,16 @@ When a cash-on-delivery parcel can't be delivered, this app chats with the custo
 
 **Then:** [ARCHITECTURE.md](ARCHITECTURE.md), how it is built and why.
 
+## Test logins
+
+| Who | Where | Login |
+|---|---|---|
+| Customer | `/` on the live site | None needed |
+| Staff | `/ops` | Only a password, no username. It is in the submission form, not in this public repository |
+| Judges' automatic tests | `/api/eval/...` | Your own TMS key, see [the test connection](#for-the-judges-the-test-connection) |
+
+On your own computer, the staff password is whatever you put in `STAFF_PASSWORD`.
+
 ## How it works
 
 ```mermaid
@@ -69,6 +79,22 @@ curl -X POST $SITE/api/eval/conversations/CONVERSATION_ID/messages -H "Content-T
 - After the reply to a STOP, or while a person has taken over, no more messages come back.
 - Problems: 401 means the TMS refused the key, 404 that it has no failed delivery with that AWB, and 503 that it is not answering.
 
+## Feature status
+
+| | Feature | Status |
+|---|---|---|
+| M1 | Discovery note | Done: [docs/discovery.md](docs/discovery.md) |
+| M2 | TMS client: retries, request limit, pages, no double saves | Done |
+| M3 | Conversation agent: a first question for each reason, four languages, confirmation, one reminder, polite close | Done |
+| M4 | Save to the TMS, and a timeline for each parcel | Done |
+| M5 | Staff screen: filters, chat view, takeover, results | Done |
+| M6 | Safety: private details hidden, no false promises, STOP | Done, with the limits listed [below](#known-limits) |
+| G1 | Test on the 300 sample chats, and cost per rescue in rupees | Done. The cost covers only the AI |
+| G2 | Settings for each brand | Not built |
+| Bonus | Pincode check | Done, live |
+| Bonus | Replies in Hindi and Tamil script | Done, live |
+| Bonus | Phone call to customers who don't reply | Not built. The Listen button is not a phone call |
+
 ## Bonus features
 
 | Feature | Try it on the live site |
@@ -92,6 +118,19 @@ Measured on 25 December 2026.
 **300 of 300 does not mean every customer is understood.** Many samples repeat, and word rules read all 499 messages, so that score says nothing about the AI. We also had an AI reviewer make up 138 new chats. The word rules alone got 107 right. We fixed some of the problems it found, and now they get 117. The AI scores are from an earlier run; we don't repeat it often because of the daily limit below.
 
 The staff screen shows the AI cost per rescued parcel in rupees. "Rescued" there means a new delivery is booked, not that the parcel arrived.
+
+## AI usage log
+
+**While building.** The project was built with Claude Code (Claude Opus 5.6). It wrote most of the code, tests and documents, and every commit it helped with names it as co-author.
+
+| Date (December 2026) | What AI was used for |
+|---|---|
+| 23 | The plan, TMS client, message reader, agent, judges' test connection, tests, first chat page and staff screen |
+| 24 | Several copies on Vercel, staff login, new pages, discovery note, and a review that led to fixes for double bookings, privacy and STOP |
+| 25 | More careful reading of messages, small talk, the Listen button, and 138 made-up chats to find mistakes |
+| 26 | A full review, the backup for "Try the chat", `ARCHITECTURE.md` and this log |
+
+**While running.** AI models on Groq only label customer messages that the word rules cannot read: `qwen/qwen3.8-27b` first, then `openai/gpt-oss-120b` and `openai/gpt-oss-20b`. The prompt is in `app/understand.py`. Each call's cost is stored in the timeline. Murf Falcon makes the voice for the Listen button.
 
 ## Run it
 
