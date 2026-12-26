@@ -285,7 +285,7 @@ def login_page(request: Request):
 @app.post("/api/login")
 def login(body: Login, request: Request, response: Response):
     password = os.getenv("STAFF_PASSWORD") or ""
-    if agent.store.take_turn("login", 10, 60):  # ponytail: one counter for everyone, so a guesser can also delay staff for a minute. Count per visitor if that happens
+    if agent.store.take_turn("login", 10, 60):  # shortcut: one counter for everyone, so a guesser can also delay staff for a minute. Count per visitor if that happens
         raise HTTPException(429, "Too many wrong tries. Please wait a minute.")
     if not password or not secrets.compare_digest(body.password.encode(), password.encode()):
         raise HTTPException(401, "That password is not right. Please try again.")

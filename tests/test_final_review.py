@@ -375,3 +375,28 @@ def test_a_database_address_copied_with_a_tab_or_space_still_works(monkeypatch):
     """The first try on Vercel failed on this: a tab came along when the address was copied."""
     monkeypatch.setenv("DATABASE_URL", " sqlite://\t\n")
     connect().dispose()
+
+
+# ---------- Hindi day names in English letters: the AI read "somvaar" (Monday) as Sunday ----------
+
+@pytest.mark.parametrize("text, seen", [
+    ("theek hai kal nahi, somvaar subah le aao", "theek hai kal nahi, monday subah le aao"), ("kal nahi, Shukrawar ko", "kal nahi, friday ko"),
+    ("I sat waiting till sun set, not coming?", "I sat waiting till sun set, not coming?"), ("parivaar ke saath bahar hu, baad mein", "parivaar ke saath bahar hu, baad mein")])
+def test_the_ai_gets_hindi_day_names_in_english(monkeypatch, text, seen):
+    asked = []
+    monkeypatch.setattr(u, "ask_ai", lambda masked, context: asked.append(masked))
+    understand(text)
+    assert [a.rstrip(".") for a in asked] == [seen]
+
+
+@pytest.mark.parametrize("word, day", [("somwar", "monday"), ("mangalwar", "tuesday"), ("budhwar", "wednesday"), ("guruwar", "thursday"), ("shukrawar", "friday"),
+                                       ("shaniwaar", "saturday"), ("raviwar", "sunday"), ("itwar", "sunday"), ("somvar", "monday"), ("parivaar", None), ("sarkar", None)])
+def test_day_names_spelled_with_w(word, day):
+    assert find_day(f"{word} ko bhej do") == day
+
+
+@pytest.mark.parametrize("area", ["Somwar Peth", "Shaniwar Wada", "Budhwar Peth", "Shukravar Peth"])
+def test_pune_areas_named_after_days_are_addresses_and_not_days(area):
+    m, _ = understand(f"Flat 12, {area}, near City Mall, 411030")
+    assert m.day is None and area in m.address["line1"] and m.address["pincode"] == "411030"
+    assert find_day(f"{area} mein rehta hu, mangalwar ko aana") == "tuesday"

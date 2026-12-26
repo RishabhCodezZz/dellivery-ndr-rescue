@@ -225,7 +225,7 @@ class Agent:
                     return found
                 if not self.store.by_ndr(ndr["ndr_id"]):
                     # Someone may have told the desk to stop. The feed doesn't show that, so look at the parcel.
-                    # ponytail: skipped until the whole feed was read once, because 2,000 lookups would take over an hour
+                    # shortcut: skipped until the whole feed was read once, because 2,000 lookups would take over an hour
                     try:
                         stopped = caught_up and api.shipment(ndr["awb"])["opted_out"]
                     except tms_api.TmsRejected as e:  # one odd parcel must not hold up the others. We look again next time

@@ -5,7 +5,7 @@
 3. Everything else goes to an AI model on Groq, which picks from a fixed list of meanings.
 4. If every model is busy or down, the word rules do their best.
 
-The AI never writes to the customer and never sees a phone number or an address.
+The AI never writes to the customer, and gets the message only after phone numbers and addresses are hidden.
 """
 import json
 import logging
@@ -69,6 +69,7 @@ def starts(*options: str) -> re.Pattern:
 
 # ---------- days and times ----------
 
+_NO_AREA = r"(?! (?:peth|wada)\b)"  # Somwar Peth and Shaniwar Wada are places in Pune
 # Longer phrases come first: "day after tomorrow" contains "tomorrow".
 _DAY_WORDS = [
     ("day_after_tomorrow", words("(?:the )?day after tom+o?r+ow", "day after tmr?w?", "overmorrow", "parson?", "परसों", "परसो")),
@@ -83,13 +84,13 @@ _DAY_WORDS = [
     ("tomorrow", starts("நாளை", "na+lai")),
     ("today", words("today", "tonight", "aaj", "आज")),
     ("today", starts("இன்று", "இன்னைக்கு", "இன்றே", "innaiku", "innikku")),
-    ("monday", words("mon(?:day)?", "somvaa?r", "सोमवार", "திங்கள?்?(?:கிழமை)?")),
-    ("tuesday", words("tue(?:s|sday)?", "mangalvaa?r", "मंगलवार", "செவ்வாய்(?:க்?கிழமை)?")),
-    ("wednesday", words("wed(?:nesday)?", "budhvaa?r", "बुधवार", "புதன்(?:கிழமை)?")),
-    ("thursday", words("thu(?:rs|rsday)?", "guruvaa?r", "गुरुवार", "வியாழன்", "வியாழக்கிழமை")),
-    ("friday", words("fri(?:day)?", "shukravaa?r", "शुक्रवार", "வெள்ளி(?:க்கிழமை)?")),
-    ("saturday", words("sat(?:urday)?", "shanivaa?r", "शनिवार", "சனி(?:க்கிழமை)?")),
-    ("sunday", words("sun(?:day)?", "ravivaa?r", "itvaa?r", "रविवार", "इतवार", "ஞாயிறு", "ஞாயிற்றுக்கிழமை")),
+    ("monday", words("mon(?:day)?", rf"som[vw]aa?r{_NO_AREA}", "सोमवार", "திங்கள?்?(?:கிழமை)?")),
+    ("tuesday", words("tue(?:s|sday)?", rf"mangal[vw]aa?r{_NO_AREA}", "मंगलवार", "செவ்வாய்(?:க்?கிழமை)?")),
+    ("wednesday", words("wed(?:nesday)?", rf"budh[vw]aa?r{_NO_AREA}", "बुधवार", "புதன்(?:கிழமை)?")),
+    ("thursday", words("thu(?:rs|rsday)?", rf"guru[vw]aa?r{_NO_AREA}", "गुरुवार", "வியாழன்", "வியாழக்கிழமை")),
+    ("friday", words("fri(?:day)?", rf"shukra[vw]aa?r{_NO_AREA}", "शुक्रवार", "வெள்ளி(?:க்கிழமை)?")),
+    ("saturday", words("sat(?:urday)?", rf"shani[vw]aa?r{_NO_AREA}", "शनिवार", "சனி(?:க்கிழமை)?")),
+    ("sunday", words("sun(?:day)?", rf"ravi[vw]aa?r{_NO_AREA}", rf"it[vw]aa?r{_NO_AREA}", "रविवार", "इतवार", "ஞாயிறு", "ஞாயிற்றுக்கிழமை")),
 ]
 # Whole month names, because "12 Marathahalli" and "9 Mayapuri" are addresses
 _MONTH = r"(?:jan(?:uary)?|feb(?:r?uary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|(?:sept?|oct|nov|dec)(?:\w{0,3}ber)?)(?![a-z])|जनवरी|दिसंबर|ஜனவரி|டிசம்பர்"
@@ -129,6 +130,14 @@ def find_day(text: str) -> str | None:
         if 1 <= n <= 31:
             return f"date:{n}"
     return _last_mentioned(text, _DAY_WORDS)
+
+
+def _english_days(text: str) -> str:
+    """somvaar -> monday. The AI took "kal nahi, somvaar" for a Sunday. Days in Hindi or Tamil letters stay as they are."""
+    for day, pattern in _DAY_WORDS:
+        if day in WEEKDAYS:
+            text = pattern.sub(lambda m: day if m[0][-1] in "rR" else m[0], text)
+    return text
 
 
 def find_slot(text: str) -> str | None:
@@ -648,7 +657,7 @@ slot: morning = before 12, afternoon/lunch = 12 to 4, evening/saayangalam = afte
 language: en, hi (Hindi script), hinglish (Hindi in English letters), ta (Tamil in any letters)."""
 
 # In order of use: model, how much it may "think", dollars per million tokens in and out.
-# On 16 hard messages kept aside (tests/eval_hard.py) the first gets 16 right, the other two 15 or 16. The word rules get 4.
+# On 16 hard messages kept aside (tests/eval_hard.py) each gets 15 or 16 right. The word rules get 5.
 # Qwen is a "preview" model that Groq may withdraw at short notice; the next one would then take over by itself.
 _MODELS = {
     "qwen/qwen3.8-27b": ("none", 0.80, 4.00),
@@ -758,7 +767,7 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     if address and not simple:  # nothing left to understand once the address is taken out
         simple = re.sub(r"\[ADDRESS\]|[^\w]", "", seen) == "" or (rules.intents <= {"address", "no", "yes"} and len(seen.split()) <= 8)
     masked = hide_places(seen)
-    m = rules if simple else ask_ai(masked, context) or rules
+    m = rules if simple else ask_ai(_english_days(masked), context) or rules
     _still_wants_it(m, seen)
     if "yes" in m.intents and _gives_cash(seen):  # "yes, I'll give cash" is no yes to paying online, whoever read it
         m.intents = m.intents | {"pay_cash"}
