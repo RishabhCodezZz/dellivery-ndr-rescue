@@ -243,8 +243,10 @@ def demo(body: Demo):
     if agent.store.take_turn("demo", 6, 60):  # open to everyone, so keep it from using up our TMS requests
         raise HTTPException(429, "Too many demo chats just now. Please try again in a minute.")
     try:
-        ndr = Tms(OUR_KEY, patience=20).new_test_case(body.reason, body.language)
+        ndr = Tms(OUR_KEY, patience=8).new_test_case(body.reason, body.language)
     except (TmsUnavailable, TmsRejected):
+        if cid := agent.reuse_demo(body.reason, body.language):
+            return {"conversation_id": cid}
         raise HTTPException(503, "The practice TMS is not answering. Please try again.")
     return {"conversation_id": agent.contact(ndr, demo=True)}
 

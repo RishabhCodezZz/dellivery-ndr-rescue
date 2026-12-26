@@ -167,7 +167,33 @@ def test_trying_it_from_the_first_page(web, monkeypatch):  # noqa: F811
         raise TmsUnavailable("down")
 
     monkeypatch.setattr(main.Tms, "new_test_case", down)
-    assert start().status_code == 503
+    assert start().status_code == 503  # the demo chats above are too fresh: someone may still be in them
+
+
+def test_the_first_page_still_works_when_the_tms_makes_no_new_parcels(web, monkeypatch):  # noqa: F811
+    def down(*a):
+        raise TmsUnavailable("down")
+
+    monkeypatch.setattr(main.Tms, "new_test_case", down)
+    agent, now = main.agent, main.agent.clock()
+    demo = lambda n, reason: agent.contact({**NDR, "awb": n, "ndr_id": n, "reason_code": reason, "courier_remark": "House number missing"}, demo=True)  # noqa: E731
+    monkeypatch.setattr(main.tms, "DEMO_NAME", NDR["customer"]["name"])
+    ask = lambda reason, lang="en": web.post("/api/demo", json={"reason": reason, "language": lang})  # noqa: E731
+    stopped, saved, pending, idle, other = [demo(n, r) for n, r in (("S", "COD_NOT_READY"), ("B", "COD_NOT_READY"), ("P", "COD_NOT_READY"), ("I", "COD_NOT_READY"), ("O", "ADDRESS_ISSUE"))]
+    agent.receive(stopped, "STOP")
+    for text in ("tomorrow evening", "yes"):
+        agent.receive(saved, text)
+    web.tms.down = True
+    for text in ("tomorrow evening", "yes"):
+        agent.receive(pending, text)
+    assert ask("COD_NOT_READY").status_code == 503  # all are fresh
+    monkeypatch.setattr(agent, "clock", lambda: now + timedelta(hours=2))
+
+    chat = agent.store.get(ask("COD_NOT_READY", "ta").json()["conversation_id"])
+    assert (chat["awb"], chat["status"], chat["lang"], chat["phone"]) == ("I", "open", "ta", "") and agent.store.get(idle)["status"] == "closed"
+    chat = agent.store.get(ask("FUTURE_DELIVERY_REQUESTED").json()["conversation_id"])  # none with this reason: any idle one will do
+    assert (chat["awb"], chat["reason"], chat["ndr"]["courier_remark"]) == ("O", "FUTURE_DELIVERY_REQUESTED", "") and agent.store.get(other)["status"] == "closed"
+    assert ask("COD_NOT_READY").status_code == 503  # never a stopped, saved or waiting parcel
 
 
 def test_a_database_error_does_not_show_private_details():

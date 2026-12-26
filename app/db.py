@@ -210,6 +210,16 @@ class Store:
         with self.engine.begin() as db:
             return db.execute(sa.select(c.id).where(c.ndr_id == ndr_id, c.source == "pilot")).scalar()
 
+    def idle_parcel(self, customer: str, reason: str, quiet_since: datetime) -> dict | None:
+        """A parcel of this customer that nobody used lately, with nothing saved or waiting. The same reason if there is one."""
+        c = conversations.c
+        used = sa.select(c.awb).where(sa.or_(c.updated_at > quiet_since, c.status.in_(("opted_out", "human")),
+                                             c.state.not_like('%"done": []%'), c.state.not_like('%"outbox": []%')))
+        with self.engine.begin() as db:
+            found = db.execute(sa.select(c.ndr).where(c.source == "pilot", c.customer == customer, c.awb.not_in(used))
+                               .order_by(sa.case((c.reason == reason, 0), else_=1), c.updated_at).limit(1)).scalar()
+        return json.loads(found) if found else None
+
     def remembers(self, name: str) -> bool:
         with self.engine.begin() as db:
             return db.execute(sa.select(notes).where(notes.c.name == name)).first() is not None

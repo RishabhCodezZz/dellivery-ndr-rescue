@@ -193,6 +193,16 @@ class Agent:
         with self.store.lock("starting"):
             return self.store.by_ndr(ndr["ndr_id"]) or self.start(ndr, stopped=stopped)[0]["id"]
 
+    def reuse_demo(self, reason: str, language: str) -> str | None:
+        """A new practice chat on an old demo parcel, for when the TMS cannot make a new one."""
+        with self.store.lock("starting"):
+            ndr = self.store.idle_parcel(tms_api.DEMO_NAME, reason, self.clock() - timedelta(hours=1))
+            if not ndr:
+                return None
+            if ndr["reason_code"] != reason:  # the courier's remark is about the old reason
+                ndr.update(reason_code=reason, courier_remark="")
+            return self.start({**ndr, "customer": {**ndr["customer"], "preferred_language": language}})[0]["id"]
+
     def poll(self, api: tms_api.Tms, until: float = float("inf")) -> int:
         """Look for new failed deliveries. The TMS adds new ones to the last page, so after the first full
         read we only ask for the last two: closing old cases can push a new one back a page.
