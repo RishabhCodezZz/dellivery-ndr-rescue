@@ -73,7 +73,7 @@ def test_how_are_you_gets_a_friendly_answer_and_no_repeated_booking():
     assert out.startswith(T["talk_how"]["en"]) and "When should we come?" in out
 
 
-@pytest.mark.parametrize("reason, why", [("CUSTOMER_NOT_REACHABLE", "couldn't reach you"), ("ADDRESS_ISSUE", "couldn't find your home"), ("COD_NOT_READY", "cash wasn't ready"),
+@pytest.mark.parametrize("reason, why", [("CUSTOMER_NOT_REACHABLE", "couldn't reach you"), ("ADDRESS_ISSUE", "couldn't find your door"), ("COD_NOT_READY", "cash wasn't ready"),
                                          ("FUTURE_DELIVERY_REQUESTED", "later delivery"), ("CUSTOMER_REFUSED", "refused"), ("SOMETHING_NEW", "When should we come?")])
 def test_the_first_message_says_why_the_delivery_failed(reason, why):
     assert why in Chat(reason=reason).first[0]

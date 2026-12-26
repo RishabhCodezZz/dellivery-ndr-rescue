@@ -36,7 +36,7 @@ It is one Python app (FastAPI) on Vercel. It runs in Singapore, close to its Pos
 ## What happens to one customer message
 
 1. The chat is locked, so two messages in the same chat are never handled at the same time.
-2. Word rules look for STOP before anything else, so a STOP never depends on the AI.
+2. Word rules look for STOP before anything else, so the usual ways of saying it work even when no AI is available. The AI also catches less usual wordings.
 3. The code finds the address, pincode and phone number, and hides them along with the customer's name.
 4. Word rules read plain messages, such as "kal shaam ko bhej do". Everything else goes to an AI model. If it fails or has used up its allowance, the next one tries. If all three fail, the word rules do their best.
 5. The agent checks the request: at most 3 days ahead, no Sundays, and a pincode the TMS delivers to.

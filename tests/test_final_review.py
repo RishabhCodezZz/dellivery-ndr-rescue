@@ -109,7 +109,7 @@ def test_a_chat_that_never_got_its_first_message_gets_it_later(monkeypatch):
     c.now += timedelta(hours=2)
     c.agent.tick_all()
     first, told_the_desk_to_stop = (c.store.rows(messages, c.store.by_ndr(n)) for n in ("N1", "N2"))
-    assert len(first) == 1 and "this is Dellivery" in first[0]["text"] and "When should we come" in first[0]["text"]
+    assert len(first) == 1 and "Dellivery here" in first[0]["text"] and "When should we come" in first[0]["text"]
     assert told_the_desk_to_stop == []
 
 

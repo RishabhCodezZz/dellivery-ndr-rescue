@@ -39,6 +39,7 @@ class Meaning:
     address_ok: bool = False  # said the address we already have is right
     exact_hour: bool = False  # said "3 baje", which we cannot promise
     talk: str | None = None  # the whole message is only "hello", "how are you", "thanks", "bye", "nothing" or "what"
+    denies: bool = False  # "I never refused it", "nobody came"
     bare_no: bool = False  # only "nahi chahiye" or "vendam": no to the question, or no to the parcel?
     source: str = "rules"
     cost_usd: float = 0.0
@@ -167,13 +168,22 @@ _ADDRESS_WORD = re.compile(
 # Names of places, as opposed to words people use while complaining ("house number is missing")
 _PLACE = re.compile(r"\b(?:nagar|colony|road|street|gali|lane|society|apartments?|vihar|enclave|sector|layout|puram|chowk|marg)\b|नगर|कॉलोनी|गली|रोड|நகர்|தெரு|சாலை", re.I)
 _X = r"([^,;।]{2,60}?)"
+_SIDE = r"(?:opposite(?: to)?|opp\.?|behind|in front of)"  # kept, because "behind the bank" is not "at the bank"
+_KE_SIDE = r"(?:ke|k|kay)\s+(?:(?:just|theek|thik|ekdum|bilkul)\s+)?(?:saa?mne|pee?chh?e|pichh?e|upar|oopar|neeche|niche)"
+_KE_NEAR = r"(?:ke|k|kay)\s+(?:paa?s|bagal|baju|naz?deek)"
+_HI_SIDE = r"के\s+(?:(?:ठीक|एकदम|बिल्कुल)\s+)?(?:सामने|पीछे|ऊपर|नीचे)"
+_HI_NEAR = r"के\s+(?:पास|बगल|नज़?दीक)"
+_TA_SIDE = r"(?:எதிரில்|எதிர்ல|எதிரே|பின்னால்|பின்னாடி|(?:ku\s+)?(?:edhiril|ethiril|edhirla|ethirla|pinnaa?di|pinnaa?l)\b)"
+_TA_NEAR = r"(?:அருகில்|அருகே|பக்கத்தில்|பக்கத்துல|(?:pakkath?ula|pakkathil|arugil)\b)"
+# A new part starts at a comma, or at a full stop that ends a longer word ("Lake Road. City Mall ke peeche", but not "St. Mary")
+_PART = r"(?:^|[,;।]\s*|(?<=[^\s\d.,]{3})\.\s+)"
+_IN_PART = r"(?:[^,;।.]|\.(?!\s)|(?<![^\s\d.,]{3})\.){2,60}?"
 _END = r"(?=\s*(?:[,;।]|\.(?:\s|$)|$|\[PIN\]))"
 _LANDMARKS = [
     re.compile(rf"(?:land ?mark|लैंडमार्क|लैंड मार्क|லேண்ட்மார்க்|அடையாளம்)\s*(?:is|hai|है|:|-|=)*\s*(?:near\s+)?{_X}(?:\s+(?:hai|है|ke paas|के पास|அருகில்))?{_END}", re.I),
-    re.compile(rf"\b(?:near(?:by| to)?|opposite(?: to)?|opp\.?|behind|beside|next to|in front of|close to|adjacent to)\s+(?:the\s+)?{_X}{_END}", re.I),
-    re.compile(rf"(?:^|[,;।]\s*){_X}\s+(?:ke|k|kay)\s+(?:paa?s|saa?mne|pee?che|bagal|baju|naz?deek)(?:\s+(?:mein|me|hai))*{_END}", re.I),
-    re.compile(rf"(?:^|[,;।]\s*){_X}\s+के\s+(?:पास|सामने|पीछे|बगल|नज़?दीक)(?:\s+(?:में|है))*{_END}"),
-    re.compile(rf"(?:^|[,;।]\s*){_X}\s+(?:அருகில்|அருகே|பக்கத்தில்|எதிரில்|பின்னால்)(?:\s+உள்ளது)?{_END}"),
+    re.compile(rf"\b(?:(?:near(?:by| to)?|beside|next to|close to|adjacent to)\s+(?:the\s+)?|(?={_SIDE}\s))((?:{_SIDE}\s+)?[^,;।]{{2,60}}?){_END}", re.I),
+    *(re.compile(rf"{_PART}({_IN_PART}(?=\s+{near})|{_IN_PART}\s+{side})(?:\s+{near})?(?:\s+(?:mein|me|hai|dhaa?n|irukku|में|है|உள்ளது|இருக்கு|தான்))*{_END}", re.I)
+      for near, side in ((_KE_NEAR, _KE_SIDE), (_HI_NEAR, _HI_SIDE), (_TA_NEAR, _TA_SIDE))),
 ]
 _LEAD_IN = re.compile(
     r"^(?:(?:(?:my|the|mera|मेरा|என்) )?(?:address|pata|पता|முகவரி) (?:is |to )?(?:galat|wrong|incorrect|गलत|தவறு)(?: hai| है)?(?=\s*[:,;-])|(?:wrong|galat) address(?=\s*[:,;-])|(?:sorry|actually|yes|no(?!\.? ?\d)|haan|hi|hello|please|pls)(?!\w)|it is|it's|its|this is|i am at|i live (?:at|in)|deliver (?:it )?(?:to|at)|send (?:it )?to|change (?:it )?to"
@@ -186,8 +196,12 @@ _POLITE = re.compile(r"[\s,]+(?:(?:please|pls|plz|kindly|jaldi) )*(?:deliver|sen
 _OLD_PIN = re.compile(r"[\s,]*\b(?:not|instead of|old(?: one)?(?: was| is)?|you have)\s+(?:pin ?code )?\d{6}(?!\d)|[\s,]*(?<!\d)\d{6}\s+(?:nahi|nahin|nhi|(?:is )?(?:galat|wrong)|नहीं|गलत|இல்லை|தவறு)(?!\w)(?: hai| है)?", re.I)
 _CALL_ME = re.compile(r"[\s,]*(?:\b(?:and|please|pls|you can|call|phone|ring|contact|mobile|number|no|me|my|on|at|is|ph)\b[\s.:]*)*\[PHONE\]", re.I)
 # "near my house", "landmark is wrong": no landmark in there
-_NOT_A_LANDMARK = re.compile(r"(?:galat|wrong|incorrect|गलत|தவறு|(?:(?:my|our|the|your|mere|hamare|apne|मेरे|हमारे|என்|எங்கள்) )*(?:house|home|building|place|society|area|gate|flat|address|location|ghar|घर|मकान|வீட்டு|வீட்டின்))$", re.I)
+_NOT_A_LANDMARK = re.compile(rf"(?:{_SIDE} )?(?:galat|wrong|incorrect|गलत|தவறு|(?:(?:my|our|the|your|mere|hamare|apne|मेरे|हमारे|என்|எங்கள்) )*(?:house|home|building|place|society|area|gate|flat|address|location|ghar|घर|मकान|வீட்டு|வீட்டின்))(?: (?:{_KE_SIDE}|{_HI_SIDE}|{_TA_SIDE}))?$", re.I)
 _NO_LANDMARK = ("nahi", "nahin", "nhi", "none", "no", "nothing", "नहीं", "இல்லை")
+_HAS_NO_LANDMARK = re.compile(
+    r"[\s,]*(?:\b(?:there(?:'s| is| are) )?(?:no|without(?: an?y?)?|don'?t have an?y?) (?:nearby |big |famous |such )?land ?marks?\b(?! ?(?:is|was|[:=-]))(?: (?:here|nearby|near (?:me|us|here|by)|around|available|as such))*"
+    r"|\b(?:koi )?land ?mark (?:hi )?(?:nahi|nahin|nhi)\b(?! (?:mil|pat|likh|diy))(?: hai| h)?|(?:कोई )?लैंड ?मार्क नहीं(?! (?:मिल|पता|लिख))(?: है)?|(?:அடையாளம்|லேண்ட்மார்க்)(?: எதுவும்| ஒன்றும்)? (?:இல்லை|இல்ல))", re.I)
+_NOTHING_NEAR = re.compile(r"(?:there(?:'s| is) )?nothing (?:famous|big|special|much|really|as such|around|near|here|like that)|kuch (?:\w+ )?(?:nahi|nahin|nhi)\b|कुछ (?:\S+ )?नहीं|(?:inga|pakkathula) (?:onnum|edhuvum) ill|(?:இங்க\S*|பக்கத்துல) (?:எதுவும்|ஒண்ணும்|ஒன்றும்) இல்ல", re.I)
 # Ends a sentence only after a 3+ letter word or a pincode, so "Flat no. 3" and "St. Mary" stay whole.
 _SENTENCE = re.compile(r"(?<=[।!?])\s*|(?<=[^\s\d.,]{3})\.\s+|(?<=\d{5})\.\s+")
 
@@ -259,7 +273,7 @@ _COMMON = ("i|i'm|im|am|a|an|is|in|at|to|the|my|me|we|you|it|on|of|for|from|and|
 _NAME = rf"(?!(?:{_COMMON})(?!{_W}))[\w\u0900-\u0963\u0B80-\u0BFF][\w\u0900-\u0963\u0B80-\u0BFF'/-]*"
 _PASSING = [
     re.compile(rf"(?:(?<=\bnear )|(?<=\bbehind )|(?<=\bopposite )|(?<=\bnext to ))(?:the )?{_NAME}(?: {_NAME}){{0,3}}", re.I),
-    re.compile(rf"(?<!{_W}){_NAME}(?: {_NAME}){{0,3}}(?= (?:ke (?:paa?s|saa?mne|pee?che|bagal)|के (?:पास|सामने|पीछे|बगल)|அருகில்|அருகே|பக்கத்தில்|எதிரில்))", re.I),
+    re.compile(rf"(?<!{_W}){_NAME}(?: {_NAME}){{0,3}}(?= (?:{_KE_NEAR}|{_KE_SIDE}|{_HI_NEAR}|{_HI_SIDE}|{_TA_NEAR}|{_TA_SIDE}))", re.I),
     re.compile(rf"(?<!{_W})(?:{_NAME} ){{1,2}}(?:{_PLACE.pattern}|(?:heights|residency|complex|villas?|gardens?|plaza|park)\b)", re.I),
     re.compile(r"\b[A-Za-z]{1,2}-?\d{1,4}\b(?: [A-Z][\w'-]*){0,3}"),  # B-204 Lake View
 ]
@@ -283,6 +297,9 @@ def find_address(text: str, expecting: str | None = None) -> tuple[dict, str]:
     text = _EMAIL.sub("[EMAIL]", _PHONE.sub("[PHONE]", clean(text)))
     text = _SPACED_PHONE.sub(lambda m: m[0] if re.search(r"\d{6}", m[0]) else "[PHONE]", text)  # "65 14 400021" ends in a pincode
     text = _SPACED_PIN.sub(lambda m: re.sub(r"\D", "", m[0]), text)
+    no_landmark = _HAS_NO_LANDMARK.search(text) and (expecting or re.search(r"\d", text))
+    if no_landmark:
+        text = _HAS_NO_LANDMARK.sub("", text).strip(" ,")
     has_pin = bool(_PIN.search(text) or (_BARE_PIN.search(text) and (expecting or _ADDRESS_WORD.search(text))))
     found, kept, body = {}, [], []
     for whole in filter(None, _SENTENCE.split(text)):
@@ -321,8 +338,9 @@ def find_address(text: str, expecting: str | None = None) -> tuple[dict, str]:
             mark = "-" if mark.lower() in _NO_LANDMARK else mark
             if re.search(r"\d", mark) and not re.search(r"\d", before + after) and len(mark.split()) > 3:
                 # "Flat 302 Shanti Apartments SBI ATM ke paas" with no commas: the last two words are the landmark
-                parts = mark.split()
-                before, mark = before + " " + " ".join(parts[:-2]), " ".join(parts[-2:])
+                side = re.search(rf"\s+(?:{_KE_SIDE}|{_HI_SIDE}|{_TA_SIDE})$", mark, re.I)
+                parts = mark[:side.start() if side else None].split()
+                before, mark = before + " " + " ".join(parts[:-2]), " ".join(parts[-2:]) + (side[0] if side else "")
             found["landmark"] = mark
             rest = before.rstrip(" ,;") + ", " + after.lstrip(" ,;")
         rest = _without_talk(rest)
@@ -331,6 +349,8 @@ def find_address(text: str, expecting: str | None = None) -> tuple[dict, str]:
         rest = _TAIL.sub("", _POLITE.sub("", re.sub(r"\s*,[\s,]*", ", ", rest).strip(" ,.;"))).strip(" ,")
         if len(rest) > 2 and (re.search(r"\d", rest) or _ADDRESS_WORD.search(rest)) or rest.isdigit() and expecting in ("address", "line1"):
             found["line1"] = rest[:200]
+    if no_landmark and (found or expecting):
+        found.setdefault("landmark", "-")
     masked = re.sub(r"\d{4,}", "[NUMBER]", " ".join(k if k == "[ADDRESS]" else k.rstrip(". ") + "." for k in kept))
     return found, masked
 
@@ -442,6 +462,11 @@ def small_talk(text: str) -> str | None:
 _YES_WORD = (r"yes+|yep|yeah|yup|y|correct|right|sure|ok|okay|okey|k|done|confirm(?:ed)?|perfect|great|fine|haa?n|ha|ji|sahi|theek|thik|bilkul|hai|please|aama+|seri|kar do|chalega|चलेगा|"
              r"हाँ|हां|हा|जी|सही|ठीक|है|बिल्कुल|ஆம்|ஆமா|ஆமாம்|சரி|ஓகே|👍|🙏|✅")
 _ONLY_YES = re.compile(rf"^(?:(?:{_YES_WORD})[\s,.!।]*)+$", re.I)
+# "ji ab sahi hai, save kar do": only words that agree, so no name of a place among them
+_AGREES = re.compile(rf"^(?=.*(?:yes|correct|right|sahi|theek|thik|perfect|haan|aama|seri|सही|ठीक|हाँ|हां|சரி|கரெக்ட்|ஆமா|ஆம்))\W*(?:(?:{_YES_WORD}|that'?s|that|this|it|is|it's|all|now|save|kar|karo|do|dijiye|dena|lo|ab|h|ekdum|yahi|yehi|address|pata|bhai|beta|sir|thanks"
+                     r"|dhan|dhaan|irukku|iruku|pannunga|pannidunga|pannikonga|ah|adhaye|idhu|अब|यही|यह|पता|एकदम|सब|सेव|कर|दो|दीजिए|दें|बेटा|भाई|சரியா|சரிதான்|சரியான|கரெக்ட்|தான்|தாங்க|இதுதான்|இருக்கு|சேவ்|பண்ணுங்க|பண்ணிடுங்க|அட்ரஸ்|முகவரி)(?:[\s,.!।]+|$))+$", re.I)
+# "address sahi kar do", "correct this address", "is this correct": they want a change or an answer, so no yes
+_CORRECT_IT = re.compile(r"\b(?:sahi|theek|thik) (?:kar|karo)\b|(?:सही|ठीक) कर|\bcorrect (?:it|this|that|address|pann)|(?:சரி\S*|கரெக்ட்) பண்ண|^is\b", re.I)
 _ONLY_NO = re.compile(r"^(?:(?:no|nope|nahi|nahin|nhi|ji|thanks?|नहीं|जी|ना|இல்லை|illa|illai)[\s,.!।]*)+$", re.I)
 _YES = starts(r"(?:yes+|yep|yeah|sure|ok|okay|haa?n|sahi hai|theek hai|हाँ|हां|ठीक है|सही है|ஆம்|ஆமா|சரி|aama|seri)(?![\w])")
 _NO = words("no", "nope", "nahi", "nahin", "nhi", "wrong", "incorrect", "galat", "नहीं", "ना", "गलत", "இல்லை", "தவறு", "illa", "illai")
@@ -455,16 +480,23 @@ _AWAY = re.compile(r"\b(?:won'?t|will not|can'?t|cannot|can not) (?:be |do |make
                    r"|(?:बाहर|व्यस्त) (?:हूँ|हूं|रह|जा)|नहीं (?:रहूँग|रहूंग|मिलूँग|मिलूंग|होऊँग)|இருக்க ?மாட்டேன்|வெளியே (?:இருப்ப|இருக்க|போற)", re.I)
 _KEEP = words("deliver", "bring (?:it|the \\w+|my \\w+)", "send (?:it|the parcel|the order|my \\w+)(?! back)", "want (?:it|the \\w+|my \\w+)", "chahiye", "(?:bhej|la|de) (?:do|dena|dijiye|dijiyega)", "चाहिए", "(?:भेज|ला|दे) (?:दो|देना|दीजिए)", "வேண்டும்", "venum")
 _ONLY_STOP = re.compile(r"^\W*(?:(?:please|pls|plz|just|ok|okay)\s+)*(?:stop|stop (?:calling|bothering|disturbing|harassing|spamming) (?:me|us)|band karo|बंद करो|unsub\w*|leave me alone|(?:ye|yeh) sab band karo|band karo (?:ye|yeh) sab|opt ?out|स्टॉप|ஸ்டாப்|நிறுத்து(?:ங்கள்)?)(?:\W+(?:it|now|this|all|please|pls|plz|stop|thanks|thank you|thank u|ok|okay|bhai|bhaiya|yaar|sir|ji))*\W*$|^\W*no (?:more )?(?:messages?|msgs?|sms)(?: (?:please|pls|plz))?\W*$", re.I)
-_MSG = r"(?:messag(?!ed)\w*|msgs?|sms|texts?|texting|whats ?app|(?<!my )(?<!mera )contact(?!ed|\w* (?:number|no|details)\b)\w*|मैसेज|संदेश|மெசேஜ்?|செய்தி\w*)"
+_MSG = r"(?:messag(?!ed)\w*|msgs?|sms|texts?|texting|whats ?app|(?<!my )(?<!mera )contact(?!ed|\w* (?:number|no|details)\b)\w*|मैसेज|मेसेज|संदेश|மெசேஜ்?|செய்தி\w*)"
 _STOP_LONG = re.compile(
     rf"(?<!you )(?<!they )(?<!courier )(?<!\bi )\b(?:don'?t|do not|never)\s+(?:(?:you|ever|again|please|kindly|keep|bother|try(?:ing)? to|(?:call|ring|phone)(?: me)?(?: or| and))\s+)*(?:(?:send|give|write|drop|forward|start)(?:ing)?\s+(?:(?:me|us|any|anymore|more|further|these|this|those|such|your|the|again|to|my|number)\s+)*)?{_MSG}(?!.*\bcall me\b)"
-    rf"|\b(?:stop|no more|quit)\s+(?:it\s+)?(?:(?!(?:got|get|getting|received?|saw|see|had|have|know|want|need|like|use|using|open|check|share|lose|give|forget|hesitate|without|before|until|unless)\b)\w+\s+){{0,2}}{_MSG}|\bstop\s+(?:bhej|send)|unsubscribe|opt(?:ing)? ?out"
+    rf"|\b(?:stop|no more|quit)\s+(?:it\s+)?(?:(?!(?:got|get|getting|received?|saw|see|had|have|know|want|need|like|use|using|open|check|share|lose|give|forget|hesitate|without|before|until|unless)\b)\w+\s+){{0,2}}{_MSG}|unsubscribe|opt(?:ing)? ?out"
+    rf"|\bstop\s+(?:bhej|send)\w*\b(?! (?:(?!{_MSG})\w+ ){{0,5}}(?:address|pata|flat|house|parcel|order|package|courier|rider|guy|man|boy|him|her|them)\b)"  # "stop sending it to that address" is about the parcel
+    r"|(?:don'?t|do not|never) (?:ever )?write to (?:me|us|this number)(?: (?:again|any ?more|ever|at all|please|pls|now))*\s*(?:$|[,.!;])(?!.*\b(?:call|phone|ring|whats ?app)\b)|\btake (?:my|our|this) (?:phone )?number off (?:of )?(?:your|ur|the|this) (?:\w+ )?(?:list|system|database|records)\b"
+    rf"|\bband kar\w* (?:(?:ye|yeh|yah|apne|sab) ){{0,2}}{_MSG}"
+    r"|\b(?:mera|hamara|ye|yeh|is) (?:phone )?number (?:\w+ ){0,2}list se (?:hata|nikal|delete|remove)|(?:मेरा|हमारा|यह|ये) (?:फ़?ोन )?नंबर (?:(?:\S+ ){0,2}लिस्ट से )?(?:हटा|निकाल|डिलीट)(?!.*नया)"
+    r"|\bnumber (?:\w+ ){0,3}list (?:la )?(?:irundhu|irunthu) (?:edu|remove|delete|neek|thook)\w*|(?:நம்பர|எண்)\S*\s+(?:\S+\s+){0,2}லிஸ்ட்\S*\s+(?:இருந்து\s+)?(?:எடு|நீக்|தூக்)"
+    rf"|{_MSG}(?:\s*(?:um|ellaa?m|eth?uvume?|edhuvume?|la|enakku|inimel))*\s+anupp?a (?:vendaa?m|venaa?m|koodaa?dhu)|{_MSG}\S*\s*(?:[^\s,]+\s+)?(?:அனுப்ப(?:வே)?|வரக்?|வரவே) ?கூடாது"
+    r"|(?:\bthagaval|தகவல)\S*\s+(?:\S+\s+){0,2}(?:vara(?:ve)?\s?koodaa?dhu|வரக்?(?:வே)? ?கூடாது)"
     rf"|(?:don'?t|do not) (?:want|like|wish) (?:to be (?:contact|messag|text)ed|(?:you|anyone) to {_MSG})"
     r"|(?:don'?t|do not) (?:want|need|like) (?:(?:any|more|further|these|this|your|such|to get|to receive) )*(?:messag(?:es?|ing)|msgs?|sms|texts)\b(?! (?:code|link|otp))"
     r"|(?:remove|delete) (?:my|this) (?:(?!old)\w+ )?number(?!.*\bnew (?:number|no|one)\b)|take me off|remove me from|mera (?:phone )?number (?:list se )?(?:hata|delete|remove)"
-    rf"|(?<!bina ){_MSG}\s*(?:\w+\s+)?(?:(?:mat|band|bandh|na)\b(?! ?(?:bhul\w*|bhool\w*|aaya|aata|mila|hai|h|tha|hua|ho gaya|ho gya)\b)|(?:nahi|nahin|nhi) (?:chahiye|karna|bhejna))|(?:bhejna|karna)\s+band"
-    rf"|{_MSG}\s*(?:भेजना\s*|करना\s*)?(?:मत(?! ?भूल)|बंद|न |नहीं (?:चाहिए|चाहिये|करना|भेजना))|(?:भेजना|करना)\s+बंद"
-    rf"|{_MSG}\S*\s*(?:[^\s,]+\s+)?(?:அனுப்பாதீ|அனுப்பாதே|பண்ணாதீ|பண்ணாதே|செய்யாதீ|செய்யாதே|போடாதீ|வேண்டாம்|நிறுத்த)|{_MSG}\s*(?:\w+\s+)?(?:anuppa(?:dh|th|d)\w*|vendam|venam|niruth\w*)", re.I)
+    rf"|(?<!bina ){_MSG}\s*(?:\w+\s+)?(?:(?:mat|band|bandh|na)\b(?! ?(?:bhul\w*|bhool\w*|aaya|aata|mila|hai|h|tha|hua|ho gaya|ho gya)\b)|(?:nahi|nahin|nhi) (?:chahiye|karna|bhejna|aana chahiye))|(?:bhejna|karna)\s+band"
+    rf"|{_MSG}\s*(?:भेजना\s*|करना\s*)?(?:मत(?! ?भूल)|बंद|न |नहीं (?:चाहिए|चाहिये|करना|भेजना|आना चाहि[एय]))|(?:भेजना|करना)\s+बंद"
+    rf"|{_MSG}\S*\s*(?:[^\s,]+\s+)?(?:அனுப்பாதீ|அனுப்பாதே|பண்ணாதீ|பண்ணாதே|செய்யாதீ|செய்யாதே|போடாதீ|வேண்டாம்|நிறுத்த)|{_MSG}\s*(?:\w+\s+)?(?:anupp?a(?:dh|th|d)\w*|vendam|venam|niruth\w*)", re.I)
 # "don't stop", "band mat karo": the opposite of a stop, so taken out before looking for one
 _GO_ON = re.compile(r"(?:don'?t|do not|never)\s+stop\b|\b(?:band|bandh)\s+(?:mat|na|nahi)\b|बंद\s+(?:मत|न|ना)(?!\w)|நிறுத்த(?:\s?வேண்டாம்|ாதீ\S*|ாதே\S*)|niruth\w*\s+(?:vendam|venam)|niruth\w*adh\w*", re.I)
 _DONT_CANCEL = re.compile(
@@ -475,8 +507,8 @@ _DONT_CANCEL = re.compile(
 _FAMILY = re.compile(
     r"\b(?:brother|sister|wife|husband|son|daughter|mother|father|mom|mum|dad|bhai|behen|papa|mummy|bet[ai]|biwi|pati)\b(?: \w+){0,2} (?:ordered|mang\w*ya|order kiya)\b"
     r"|(?:भाई|बहन|पत्नी|पति|बेटे|बेटी|मम्मी|पापा) ने (?:\S+ )?(?:मँगवाया|मंगवाया|मंगाया|मँगाया|ऑर्डर किया)", re.I)
-_ADDRESS_OK = re.compile(r"\b(?:address|pata)(?: (?:you|we|i) \w+)? (?:is |bilkul |already |to )*(?:correct|right|fine|ok|same|sahi|theek)\b(?! (?:nahi|nahin|nhi|not|kar))"
-                         r"|पता (?:बिल्कुल )?(?:सही|ठीक)(?! (?:नहीं|कर))|முகவரி சரி(?!யில்லை|யாக இல்லை| ?இல்லை| ?செய்)", re.I)
+_ADDRESS_OK = re.compile(r"\b(?:address|pata)(?: (?:you|we|i) \w+)? (?:is |bilkul |already |to )*(?:correct|right|fine|ok|same|sahi|theek)\b(?! (?:nahi|nahin|nhi|not|kar|pann))"
+                         r"|पता (?:बिल्कुल )?(?:सही|ठीक)(?! (?:नहीं|कर))|முகவரி சரி(?!யில்லை|யாக இல்லை| ?இல்லை| ?செய்| ?பண்ண)", re.I)
 _ADDRESS_ASKED = re.compile(r"\b(?:is|kya|if|whether) (?:the |my |this |mera )?(?:address|pata)\b|क्या (?:मेरा )?पता|\b(?:address|pata)\b[^.,!?]{0,40}(?:\?|\bkya\b)|पता[^।.,!?]{0,30}(?:\?|क्या)|முகவரி சரியா", re.I)
 _PART_WRONG = re.compile(r"\b(?:pin ?code|landmark|house|flat|street|area)\b[^.]{0,25}\b(?:wrong|incorrect|galat|not (?:correct|right)|change)\b", re.I)
 _ABOUT_ORDER = re.compile(r"\b(?:order|parcel|package|delivery)\b|पार्सल|ऑर्डर|डिलीवरी|பார்சல்|ஆர்டர்", re.I)
@@ -494,8 +526,34 @@ def asks_to_stop(text: str) -> bool:
                 and not (_DONT_CANCEL.search(text) or _BRING.search(text) or find_day(text) or find_slot(text)))
 
 
+_NOT_REFUSED = re.compile(
+    r"\b(?:never|didn'?t|did not|haven'?t|have not|not)(?: \w+)? refus\w+|\bwho refused\b|(?<!\bi )\b(?:marked|marks|wrote|written|puts?|shows?|says?)(?: (?:it|that|this|i|we|me|as|was|is|have|had|the|parcel|order|down)){0,4} refused\b|\bwhen did (?:i|we) refuse\b"
+    r"|\bmana (?:nahi|nahin|nhi) (?:kiy?a|kari)\b|\bkab (?:mana|refuse) (?:kiy?a|kari)\b|\brefuse (?:nahi|nahin|nhi) kiya\b|\bkisne mana (?:kiy?a|kari)\b|मना नहीं किया|(?:कब|किसने) मना किया"
+    r"|மறுக்க(?:வில்லை|வே இல்ல|ல)|வேண்டாம்னு (?:\S+ )?சொல்ல(?:வில்லை|வே இல்ல|ல)|\bvendaa?m ?nu (?:\w+ )?solla(?:la|villai|ve illa)\b", re.I)
+_OTHER_THING = r"(?:otp|link|call|phone|msg|messages?|sms|reply|update|samajh|problem|dikkat|मैसेज|मेसेज|लिंक|कॉल|फ़?ोन|ओटीपी|समझ)"
+_NOBODY_CAME = re.compile(
+    r"\b(?:nobody|no ?one|no (?:courier|rider|driver|delivery \w+)) (?:\w+ )?(?:came|showed up|turned up|visited|arrived)\b"
+    r"|\b(?:nobody|no ?one|(?:he|they|courier|rider|driver|(?:delivery|courier) \w+|your (?:man|guy|boy|person)) (?:never|didn'?t|did not)) (?:even )?(?:rang|ring|knock(?:ed)?)\b"
+    r"|\b(?:bell|ghanti) (?:(?:bhi|hi|tak) )?(?:nahi|nahin|nhi) baj\w*|घंटी (?:(?:भी|ही|तक) )?नहीं बज|\bbell (?:\w+ )?adikk?a(?:la|villai)\b|பெல் அடிக்க(?:ல|வில்லை|வே இல்ல)"
+    r"|\b(?:he|they|courier|rider|driver|(?:delivery|courier) \w+|your (?:man|guy|boy|person)) (?:never|didn'?t|did not)(?: even| ever)? (?:came|come|show(?:ed)?(?: up)?|turn(?:ed)? up|visit(?:ed)?|arrived?)\b"
+    rf"|\b(?:koi|wo|woh|courier|delivery|rider)(?: (?!{_OTHER_THING}\b)\w+){{0,3}}? (?:aa?ya (?:hi )?(?:nahi|nahin|nhi)|(?:nahi|nahin|nhi) aa?ya)\b"
+    rf"|(?:कोई|वो|वह|कूरियर|डिलीवरी)(?: (?!{_OTHER_THING})[^\s,।]+){{0,3}}? ?(?:आया (?:ही )?नहीं|नहीं आया)|யாரு(?:ம்|மே) (?:\S+ )?வர(?:வில்லை|வே இல்ல|ல)|\byaaru?me? (?:\w+ )?vara(?:la|villai|ve illa)\w*", re.I)
+
+
+_WAS_HOME = re.compile(
+    r"\b(?:i|we) (?:was|were) (?:(?:right|always|very much|sitting) )?(?:at home|home|inside)\b|\b(?:i|we) (?:was|were) (?:(?!not\b)\w+ ){0,3}waiting\b"
+    r"|\bghar (?:pe|par|pr|mein|me) (?:hi )?(?:tha|thi|the)\b|\b(?:wait|int[ae]?zaa?r) kar rah[aie] (?:tha|thi|the)\b|घर (?:पर|पे|में) (?:ही )?(?:था|थी|थे)|इंतज़?ार कर रह[ाीे] (?:था|थी|थे)"
+    r"|\bveett?u?la (?:(?:dhaa?n|thaa?n) )?iru(?:ndh|nth)(?:en|om)\b|வீட்\S* (?:தான் )?இருந்த(?:ேன்|ோம்)", re.I)
+
+
+def _tells_what_happened(text: str) -> bool:
+    return bool(_NOT_REFUSED.search(text) or _NOBODY_CAME.search(text) or _WAS_HOME.search(text))
+
+
 def _still_wants_it(m: "Meaning", text: str):
     """"Don't cancel" and "my brother ordered it" both mean: bring it. Never a return, whoever read the message."""
+    m.denies = bool(_NOT_REFUSED.search(text) or _NOBODY_CAME.search(text) and "return" not in m.intents
+                    or _WAS_HOME.search(text) and m.intents <= {"abuse", "unclear"})  # angry about the visit, not rude
     if _DONT_CANCEL.search(text):
         m.intents = m.intents - {"return", "unclear"} | {"reschedule"}
     elif _FAMILY.search(text) and "return" not in m.intents:
@@ -577,8 +635,12 @@ def by_rules(masked: str) -> Meaning:
     if asks_to_stop(text):
         m.intents = {"opt_out"}
         return m
-    m.day, m.slot = find_day(text), find_slot(text)
-    m.intents = {name for name, pattern in _RULES.items() if pattern.search(text)}
+    if _tells_what_happened(text):  # "nobody came today" does not ask for today, and "naan vendam nu sollala" is no "vendam"
+        text_left = " ".join(p for p in re.split(r"(?<=[,.;!?।])", text) if not _tells_what_happened(p))
+    else:
+        text_left = text
+    m.day, m.slot = find_day(text_left), find_slot(text_left)
+    m.intents = {name for name, pattern in _RULES.items() if pattern.search(_NOT_REFUSED.sub(" ", text))}
     if "off_topic" in m.intents:
         if m.slot is None:
             m.intents, m.day = {"off_topic"}, None  # "what is the score today" is not about a day
@@ -757,15 +819,20 @@ def understand(text: str, *, context: str = "", expecting: str | None = None, na
     address, seen = find_address(bare, expecting)
     seen = hide(seen, name)
     rules, talk = by_rules(seen), small_talk(bare)
-    address_ok = _says_address_ok(bare)  # also when the rest of that sentence is hidden: "address is correct, landmark is SBI ATM"
-    if (not address and not talk and not address_ok and expecting in ("line1", "landmark") and len(bare) <= 80 and "?" not in bare
+    agrees = expecting in ("landmark", "address") and not address and bool(_AGREES.match(bare)) and not _CORRECT_IT.search(bare)
+    address_ok = not (agrees and expecting == "landmark") and _says_address_ok(bare)  # also when the rest of that sentence is hidden: "address is correct, landmark is SBI ATM"
+    if (not address and not talk and not address_ok and not agrees and expecting in ("line1", "landmark") and len(bare) <= 80 and "?" not in bare
             and rules.intents <= {"unclear", "address", "off_topic"} and len(bare.split()) <= 8):
         near = _landmark(bare) if expecting == "landmark" else None
+        if expecting == "landmark" and _NOTHING_NEAR.match(bare):
+            near = (0, "-")
         address, seen = {expecting: (near[1] if near else bare).strip(" .")}, "[ADDRESS]"  # "SBI ATM", answering "which landmark?"
         rules = by_rules(seen)
     simple = talk and talk != "nothing" or _ONLY_YES.match(bare) or _ONLY_NO.match(bare) or _plain(rules, seen)
     if address and not simple:  # nothing left to understand once the address is taken out
         simple = re.sub(r"\[ADDRESS\]|[^\w]", "", seen) == "" or (rules.intents <= {"address", "no", "yes"} and len(seen.split()) <= 8)
+    if agrees:
+        rules.intents, simple = {"yes"}, True
     masked = hide_places(seen)
     m = rules if simple else ask_ai(_english_days(masked), context) or rules
     _still_wants_it(m, seen)

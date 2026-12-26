@@ -73,7 +73,7 @@ SITE=https://dellivery-ndr-rescue-livid.vercel.app
 # 1. Start the chat. The parcel is read from the TMS with your key
 curl -X POST $SITE/api/eval/conversations -H "Content-Type: application/json" \
   -d '{"awb": "YOUR_AWB", "tms_api_key": "YOUR_TMS_KEY"}'
-# {"conversation_id": "...", "messages": [{"text": "Hi, this is Dellivery. ..."}]}
+# {"conversation_id": "...", "messages": [{"text": "Hi, Dellivery here. ..."}]}
 
 # 2. Send one customer message
 curl -X POST $SITE/api/eval/conversations/CONVERSATION_ID/messages -H "Content-Type: application/json" \
@@ -109,7 +109,7 @@ A few things to know while testing:
 
 | Test | Result |
 |---|---|
-| Automatic tests (`pytest`) | 954 passed. 9 skipped: 7 need a Postgres database, 2 don't apply |
+| Automatic tests (`pytest`) | 1192 passed. 9 skipped: 7 need a Postgres database, 2 don't apply |
 | 300 sample chats | Right outcome in 300 of 300 |
 | 16 hard messages that are not in the samples | Each of the three AI models 16 of 16 (15 or 16 in earlier runs). Word rules alone: 5 |
 | 138 new chats made up by an AI reviewer | Word rules alone: 107 right at first, 117 after fixing some of the problems |

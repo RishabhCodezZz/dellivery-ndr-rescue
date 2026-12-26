@@ -6,12 +6,24 @@ import os
 from datetime import date, timedelta
 
 T = {
-    # the first message is hello + why it failed (why_...) + one of these questions
+    # the first message is hello + why it failed (why_...) + one of these questions + stop_hint
     "hello": {
-        "en": "Hi, this is Dellivery. We tried to deliver your {brand} order ({item}), but it didn't work out.",
-        "hinglish": "Namaste, Dellivery se. Hum aapka {brand} order ({item}) dene aaye the, lekin de nahi paaye.",
-        "hi": "नमस्ते, Dellivery से। हम आपका {brand} ऑर्डर ({item}) देने आए थे, लेकिन दे नहीं पाए।",
-        "ta": "வணக்கம், Dellivery இலிருந்து பேசுகிறோம். உங்கள் {brand} ஆர்டரை ({item}) கொண்டு வந்தோம், ஆனால் கொடுக்க முடியவில்லை.",
+        "en": "Hi, Dellivery here. Your {brand} order ({item}) is still with us.",
+        "hinglish": "Namaste, Dellivery se. Aapka {brand} order ({item}) abhi hamare paas hai.",
+        "hi": "नमस्ते, Dellivery से। आपका {brand} ऑर्डर ({item}) अभी हमारे पास है।",
+        "ta": "வணக்கம், Dellivery இலிருந்து பேசுகிறோம். உங்கள் {brand} ஆர்டர் ({item}) இன்னும் எங்களிடம் உள்ளது.",
+    },
+    "stop_hint": {
+        "en": "(Send STOP and we won't message again.)",
+        "hinglish": "(STOP bhejein toh hum dobara message nahi karenge.)",
+        "hi": "(STOP भेजें तो हम दोबारा मैसेज नहीं करेंगे।)",
+        "ta": "(STOP என்று அனுப்பினால் மீண்டும் செய்தி அனுப்ப மாட்டோம்.)",
+    },
+    "mix_up": {  # after "I never refused it" or "nobody came"
+        "en": "Sorry for the mix-up. We would like to bring it to you.",
+        "hinglish": "Is gadbad ke liye maaf kijiye. Hum parcel aap tak pahunchana chahte hain.",
+        "hi": "इस गड़बड़ के लिए माफ़ कीजिए। हम पार्सल आप तक पहुँचाना चाहते हैं।",
+        "ta": "இந்தக் குழப்பத்திற்கு மன்னிக்கவும். பார்சலை உங்களிடம் கொண்டு வர விரும்புகிறோம்.",
     },
     "ask_when": {
         "en": "When should we come? Any of the next 3 days is fine except Sunday, in the morning, afternoon or evening.",
@@ -20,7 +32,7 @@ T = {
         "ta": "நாங்கள் எப்போது வரலாம்? அடுத்த 3 நாட்களில் ஞாயிறு தவிர எந்த நாளும் வரலாம்: காலை, மதியம் அல்லது மாலை.",
     },
     "ask_address": {
-        "en": "Please send us the right address: your house number and street, a landmark nearby, and the 6-digit pincode.",
+        "en": "What's your house number and street, a landmark nearby, and the 6-digit pincode?",
         "hinglish": "Sahi address bhej dein: ghar ka number aur gali, paas ka ek landmark, aur 6 ank ka pincode.",
         "hi": "कृपया सही पता भेज दें: मकान नंबर और गली, पास का एक लैंडमार्क, और 6 अंकों का पिनकोड।",
         "ta": "சரியான முகவரியை அனுப்புங்கள்: வீட்டு எண் மற்றும் தெரு, அருகில் உள்ள ஒரு அடையாளம் (landmark), 6 இலக்க பின்கோடு.",
@@ -271,10 +283,10 @@ T = {
         "ta": "பிறகு வரச் சொன்னதாக கூரியர் குறிப்பிட்டுள்ளார்.",
     },
     "why_ADDRESS_ISSUE": {
-        "en": "The courier couldn't find your home with the address we have.",
-        "hinglish": "Hamare paas jo address tha, usse courier ko aapka ghar nahi mila.",
-        "hi": "हमारे पास जो पता था, उससे कूरियर को आपका घर नहीं मिला।",
-        "ta": "எங்களிடம் இருந்த முகவரியில் கூரியரால் உங்கள் வீட்டைக் கண்டுபிடிக்க முடியவில்லை.",
+        "en": "Our courier couldn't find your door.",
+        "hinglish": "Hamare courier ko aapka ghar nahi mila.",
+        "hi": "हमारे कूरियर को आपका घर नहीं मिला।",
+        "ta": "எங்கள் கூரியரால் உங்கள் வீட்டைக் கண்டுபிடிக்க முடியவில்லை.",
     },
     "why_COD_NOT_READY": {
         "en": "The courier told us the cash wasn't ready at the door.",
@@ -481,4 +493,4 @@ def example(reason: str, lang: str, today: date) -> list[list[str]]:
         "CUSTOMER_REFUSED": ["ask_want_it", ["customer", no], ["agent", f"{say('item_rto', lang, brand=brand)} {right}"], ["customer", yes],
                              ["agent", say("done_rto", lang, brand=brand)]],
     }[reason]
-    return [["agent", f"{say('hello', lang, brand=brand, item='Pillow')} {say(f'why_{reason}', lang)} {say(ask, lang)}"], *rest]
+    return [["agent", f"{say('hello', lang, brand=brand, item='Pillow')} {say(f'why_{reason}', lang)} {say(ask, lang)} {say('stop_hint', lang)}"], *rest]

@@ -85,7 +85,7 @@ class Agent:
 
     def _open(self, conv: dict) -> list[str]:
         why = [self._say(conv, f"why_{conv['ndr']['reason_code']}")] if conv["ndr"].get("reason_code") in OPENERS else []
-        return self._send(conv, [" ".join([self._say(conv, "hello"), *why, self._question(conv)])])
+        return self._send(conv, [" ".join([self._say(conv, "hello"), *why, self._question(conv), self._say(conv, "stop_hint")])])
 
     def _replace(self, cid: str):
         """The parcel failed again and has a new chat. The old one must not book, remind or count as rescued any more."""
@@ -308,7 +308,13 @@ class Agent:
         elif m.bare_no and [p["action"] for p in s["pending"]] == ["rto"]:  # "vendam" to "we return it, correct?" can mean either
             wants = {"unclear"}
 
+        returning = [p["action"] for p in s["pending"]] == ["rto"]
         fixing = bool(wants & {"reschedule", "address", "prepaid", "return", "pay_cash"} or m.day or m.slot or m.address or m.address_ok)
+
+        if m.denies and "rto" not in s["done"] and not fixing and not wants & {"human", "wrong_number"} and (returning or s["asked"] == "ask_want_it" or "yes" not in wants):
+            s["confused"] = 0  # "I never refused", "nobody came": no return, and no goodbye however angry
+            sorry = [self._say(conv, "mix_up")]
+            return self._ask(conv, "ask_when", sorry) if returning or s["asked"] == "ask_want_it" else [" ".join([*sorry, self._question(conv)])]
 
         if "yes" in wants and s["pending"] and wants & {"abuse", "human"} and not fixing:  # "Yes. Worst service": the yes counts
             out = self._yes(conv, [])
@@ -323,7 +329,6 @@ class Agent:
         if wants & {"human", "wrong_number"} and not fixing:
             return [self._to_staff(conv, "wrong number" if "wrong_number" in wants else "asked for a person")]
 
-        returning = [p["action"] for p in s["pending"]] == ["rto"]
         if m.talk == "nothing":
             small = not returning and s["asked"] not in ("ask_pay_online", "ask_want_it")  # there "no thanks" is a plain no, and "nothing" could mean either
         else:
@@ -333,7 +338,7 @@ class Agent:
         if not fixing and wants != {"unclear"}:
             s["confused"] = 0  # a person is only needed when we fail twice in a row
 
-        first = []
+        first = [self._say(conv, "mix_up")] if m.denies and "return" not in wants and "rto" not in s["done"] else []
         if "discount" in wants:
             first.append(self._say(conv, "no_discount"))
         if "off_topic" in wants:
@@ -342,7 +347,7 @@ class Agent:
             first += self._answers(conv, m.asks)
 
         if "return" in wants:
-            if m.day or m.slot:  # "return it, or come tomorrow": do not guess
+            if m.day or m.slot or m.denies:  # "return it, or come tomorrow", "I never refused, he took it back": do not guess
                 return self._ask(conv, "new_day_or_return", first)
             if "rto" in s["done"] and not s["booked"]:
                 return [self._say(conv, "all_set")]
@@ -391,6 +396,8 @@ class Agent:
         """Add what they told us to what we already know, then ask for what is missing or for one yes."""
         s, ndr = conv["state"], conv["ndr"]
         d, before = s["draft"], s["pending"]
+        if m.address:
+            s["stuck"] = 0
         if m.address_ok:
             if any(p["action"] == "address" for p in before):
                 wants.add("yes")  # we just read an address out to them
@@ -541,6 +548,14 @@ class Agent:
             return [" ".join([*first, *self._save_all(conv)])]
         if s["asked"] is None and s["done"]:
             return [self._say(conv, "all_set")]
+        if s["asked"] in EXPECTING:
+            s["stuck"] = s.get("stuck", 0) + 1
+            if s["stuck"] == 2:  # "yes" again and again: go on without a landmark or street, but not without the rest
+                if s["asked"] not in ("ask_landmark", "ask_street"):
+                    return [self._to_staff(conv, "address not given")]
+                out = self._no(conv, first)
+                s["stuck"] = 0  # the next question gets its own two tries
+                return out
         if s["asked"] in EXPECTING or s["asked"] == "ask_slot" or s["asked"] == "what_to_change" and self._settled(conv):
             return [" ".join([*first, self._question(conv)])]
         return self._ask(conv, "ask_when", first)

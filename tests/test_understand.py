@@ -60,8 +60,8 @@ def test_dont_cancel_is_not_a_return():
 
 
 @pytest.mark.parametrize("text, line1, landmark, pincode", [
-    ("Plot no. 9, MG Road, opposite City Mall, Pune 411 021", "Plot no. 9, MG Road, Pune", "City Mall", "411021"),
-    ("My correct address is 14/2 Gandhi Nagar, behind Apollo hospital, pin code: 600020.", "14/2 Gandhi Nagar", "Apollo hospital", "600020"),
+    ("Plot no. 9, MG Road, opposite City Mall, Pune 411 021", "Plot no. 9, MG Road, Pune", "opposite City Mall", "411021"),
+    ("My correct address is 14/2 Gandhi Nagar, behind Apollo hospital, pin code: 600020.", "14/2 Gandhi Nagar", "behind Apollo hospital", "600020"),
     ("H.No 22\nShivaji Colony\nnear post office\n226010", "H.No 22, Shivaji Colony", "post office", "226010"),
     ("मकान नंबर 12, गांधी नगर, मंदिर के पास, पिनकोड २२६०१०", "मकान नंबर 12, गांधी नगर", "मंदिर", "226010"),
     ("வீடு எண் 7, காமராஜ் நகர், பள்ளி அருகில், 641012", "வீடு எண் 7, காமராஜ் நகர்", "பள்ளி", "641012"),
@@ -174,6 +174,7 @@ def test_a_refused_key_is_visible(monkeypatch):
     assert u.ask_ai("x", "", Http) is None and "refused" in u.ai_state["last"]
 
 
-@pytest.mark.parametrize("text", ["post office ke saamne", "near post office", "post office"])
+@pytest.mark.parametrize("text", ["post office ke paas", "near post office", "post office"])
 def test_landmark_answers(text):
     assert u.understand(text, expecting="landmark")[0].address == {"landmark": "post office"}
+    assert u.understand("post office ke saamne", expecting="landmark")[0].address == {"landmark": "post office ke saamne"}
