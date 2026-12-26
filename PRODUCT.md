@@ -10,7 +10,7 @@ web
 - **Customers** in India whose cash-on-delivery parcel failed, on a phone, often mid-task, writing English, Hinglish, Hindi or Tamil. Some are older, some are angry.
 - **NDR desk staff** (40 people in Gurugram). They look through many chats, find the ones that need a person, and step in.
 - **Head of operations**, who wants to know how many parcels were rescued, how fast and at what cost.
-- **Contest judges**, who open the first page and want to understand and try the product quickly.
+- **Reviewers**, who open the first page and want to understand and try the product quickly.
 
 ## Product Purpose
 When a delivery fails, message the customer, agree on one fix (new day and time, corrected address, online payment, or return) and save it in Dellivery's TMS before the courier's next run.
@@ -36,7 +36,7 @@ Name: Dellivery (spelled this way in the brief). No logo was supplied.
 ## Evidence on Hand
 - 300 sample chats in `pilot-pack/extracted/`. The same pack had 2,000 sample NDR events; that file is not in this repository.
 - Client-stated figures: 18% of COD parcels fail first time; the desk reaches about 35%; a return costs INR 150 to 200; RTO goal 31% to below 24%.
-- We have no testimonials or real rescue results. Do not invent any.
+- We have no testimonials or real rescue results yet: the sandbox has no real deliveries.
 
 ## Product Principles
 1. Ask one clear question at a time.
