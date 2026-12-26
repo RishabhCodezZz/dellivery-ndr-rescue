@@ -6,6 +6,8 @@ When a cash-on-delivery parcel can't be delivered, this app chats with the custo
 
 **Read first:** [the discovery note](docs/discovery.md), two pages on who this is for, how we measure it and what could go wrong.
 
+**Then:** [ARCHITECTURE.md](ARCHITECTURE.md), how it is built and why.
+
 ## How it works
 
 ```mermaid
@@ -82,7 +84,7 @@ Measured on 25 December 2026.
 
 | Test | Result |
 |---|---|
-| Automatic tests (`pytest`) | 934 passed. 9 skipped: 7 need a Postgres database, 2 don't apply |
+| Automatic tests (`pytest`), run again on 26 December | 935 passed. 9 skipped: 7 need a Postgres database, 2 don't apply |
 | 300 sample chats, right outcome | 300 of 300 |
 | 16 hard messages that are not in the samples | First AI model 16, the two backup models 15 or 16, word rules alone 5 |
 | Replies lost on purpose, real TMS sandbox | A new day, an address, a return and a STOP were each saved once |
